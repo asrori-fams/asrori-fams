@@ -240,7 +240,7 @@ function subhead(title, opts = {}) {
 }
 /** Menu khusus admin, dan data yang boleh ditambahkan anggota. */
 const ADMIN_ONLY_VIEWS = ['kas', 'laporan', 'akun'];
-const MEMBER_CAN_ADD = ['anggota', 'agenda', 'berita'];
+const MEMBER_CAN_ADD = ['anggota', 'agenda', 'berita', 'galeri'];
 function canAdd(kind) { return isAdmin() || (isMember() && MEMBER_CAN_ADD.indexOf(kind) >= 0); }
 function requireMemberUI() { if (isMember()) return true; loginSheet('anggota'); return false; }
 function adminGate(title) {
@@ -274,10 +274,14 @@ function render() {
 }
 
 function viewLogin() {
+  const c = gcfg(), pin = S.data.memberPin;
   return `<div class="home-head" style="padding-bottom:60px"><div class="hh-row"><div class="hh-avatar">A</div><div class="hh-text"><h1>${esc(S.data.app.name)}</h1><p>Aplikasi keluarga</p></div></div></div>
   <div class="page"><div class="card" style="margin-top:-30px;position:relative">
-    <h3 style="margin:0 0 6px">Masuk</h3><p style="margin:0 0 14px;color:var(--muted);font-size:14px">Aplikasi ini khusus anggota keluarga. Masukkan PIN keluarga.</p>
-    <form id="login-form" data-role="anggota">${pinField()}<button class="btn primary block">Masuk</button></form>
+    <h3 style="margin:0 0 6px">Masuk</h3><p style="margin:0 0 14px;color:var(--muted);font-size:14px">Aplikasi ini khusus anggota keluarga. ${c.required ? 'Masuk dengan akun Google Anda. Cukup sekali, berikutnya langsung terbuka.' : 'Masukkan PIN keluarga.'}</p>
+    ${c.enabled ? googleBtn() : ''}
+    ${c.enabled && pin ? '<div class="or"><span>atau dengan PIN keluarga</span></div>' : ''}
+    ${pin || !c.enabled ? `<form id="login-form" data-role="anggota">${pinField()}<button class="btn primary block">Masuk</button></form>` : ''}
+    ${c.required ? '<p style="font-size:11.5px;color:var(--muted);margin:12px 0 0;line-height:1.5">Aplikasi hanya membaca nama dan alamat email akun Google Anda untuk mengenali siapa Anda. Tidak ada akses ke Gmail, Drive, atau kontak Anda.</p>' : ''}
   </div></div>`;
 }
 function pinField() { return `<div class="field"><label for="pin">PIN</label><input class="input" id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="current-password" required></div>`; }
@@ -550,6 +554,7 @@ function formAnggota(a, preset) {
       if (!d.jenis_kelamin) return showErr(f, 'Jenis kelamin wajib dipilih.');
       busy(btn, true);
       try {
+        if (S.pendingIdentify && !d.id) d.self = true;
         const saved = await api('apiSaveAnggota', AUTH(), d); closeSheet(); toast('Data anggota tersimpan', 'ok');
         if (S.pendingIdentify && saved && saved.id && !d.id) { S.pendingIdentify = false; await api('apiIdentify', AUTH(), saved.id, deviceLabel()); }
         await reload();
@@ -1040,17 +1045,18 @@ VIEWS.galeri = function () {
   const albums = Array.from(new Set(S.data.galeri.map(g => g.album || 'Umum'))).sort();
   const al = S.galeri.album;
   const list = S.data.galeri.filter(g => !al || (g.album || 'Umum') === al).sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)));
-  return subhead('Galeri Keluarga', { action: addBtn('add-foto', 'Unggah foto') }) + `<div class="page">
+  return subhead('Galeri Keluarga', { action: addBtn('add-foto', 'Tambah foto', 'galeri') }) + `<div class="page">
     <div class="filters" style="margin-bottom:12px"><button class="pill ${!al ? 'active' : ''}" data-action="f-album" data-v="">Semua (${S.data.galeri.length})</button>${albums.map(a => `<button class="pill ${al === a ? 'active' : ''}" data-action="f-album" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div>
+    ${isMember() ? `<div class="btn-row" style="margin:0 0 12px"><button class="btn primary" data-action="foto-kamera">📷 Kamera</button><button class="btn ghost" data-action="foto-galeri">🖼️ Dari galeri HP</button></div>` : ''}
     <div class="gallery">${list.map(g => `<button data-action="foto" data-id="${esc(g.id)}" aria-label="${esc(g.judul)}"><img src="${esc(g.foto_url)}" alt="${esc(g.judul)}" loading="lazy" referrerpolicy="no-referrer"></button>`).join('')}</div>
-    ${list.length ? '' : '<div class="empty"><b>Belum ada foto</b>' + (isAdmin() ? 'Tekan ＋ untuk mengunggah.' : '') + '</div>'}
+    ${list.length ? '' : '<div class="empty"><b>Belum ada foto</b>' + (isMember() ? 'Ambil foto dengan kamera atau pilih dari galeri HP.' : '') + '</div>'}
   </div>`;
 };
 function lightbox(id) {
   const list = S.data.galeri.filter(g => !S.galeri.album || (g.album || 'Umum') === S.galeri.album).sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)));
   let i = list.findIndex(g => g.id === id); const lb = $('#lightbox');
   const show = () => { const g = list[i]; lb.innerHTML = `<button class="icon-btn" data-lb="x" aria-label="Tutup">✕</button><img src="${esc(g.foto_url)}" alt="${esc(g.judul)}" referrerpolicy="no-referrer">
-    <h3 style="margin:12px 0 2px">${esc(g.judul)}</h3><small style="opacity:.8">${esc(g.album || 'Umum')} · ${fmtDate(g.tanggal)}</small>${g.keterangan ? `<p style="font-size:13px;opacity:.85;max-width:420px">${esc(g.keterangan)}</p>` : ''}
+    <h3 style="margin:12px 0 2px">${esc(g.judul)}</h3><small style="opacity:.8">${esc(g.album || 'Umum')} · ${fmtDate(g.tanggal)}${g.pengunggah ? ' · oleh ' + esc(nameOf(g.pengunggah) || (String(g.pengunggah).indexOf('@') > 0 ? 'anggota' : g.pengunggah)) : ''}</small>${g.keterangan ? `<p style="font-size:13px;opacity:.85;max-width:420px">${esc(g.keterangan)}</p>` : ''}
     <div class="btn-row" style="width:100%;max-width:420px"><button class="btn ghost" data-lb="-1" ${i ? '' : 'disabled'}>‹ Sebelumnya</button><button class="btn ghost" data-lb="1" ${i < list.length - 1 ? '' : 'disabled'}>Berikutnya ›</button></div>
     ${isAdmin() ? `<button class="btn danger sm" style="margin-top:10px" data-lb="del">Hapus foto</button>` : ''}`; };
   lb.onclick = async e => {
@@ -1062,46 +1068,103 @@ function lightbox(id) {
   };
   show(); lb.hidden = false;
 }
-function formFoto() {
+function formFoto(mode) {
   const albums = Array.from(new Set(S.data.galeri.map(g => g.album).filter(Boolean)));
-  openSheet('Unggah Foto', `<form id="f-foto" novalidate><input type="hidden" name="foto_url"><input type="hidden" name="file_id">
-    <label class="card" style="display:grid;place-items:center;min-height:150px;cursor:pointer;border:2px dashed #c7d6ef;box-shadow:none" id="drop"><span style="color:var(--muted);font-size:14px">📷 Pilih foto (maks. 5 MB)</span><input type="file" accept="image/*" id="ff-file" hidden></label>
-    <p style="text-align:center;font-size:12px;color:var(--muted)">atau tempel URL gambar:</p>
-    <div class="field"><input class="input" id="ff-url" placeholder="https://…" aria-label="URL gambar"></div>
-    <div class="field"><label for="ff-j">Judul</label><input class="input" id="ff-j" name="judul" maxlength="120"></div>
+  const MAXN = 10;
+  const items = []; // { file, url, file_id, st: 'antri'|'unggah'|'ok'|'gagal' }
+  openSheet('Tambah Foto', `<form id="f-foto" novalidate>
+    <div class="pick-row">
+      <label class="pick-btn"><span>📷</span><b>Kamera</b><small>Ambil foto sekarang</small><input type="file" accept="image/*" capture="environment" id="ff-cam" hidden></label>
+      <label class="pick-btn"><span>🖼️</span><b>Galeri HP</b><small>Pilih hingga ${MAXN} foto</small><input type="file" accept="image/*" multiple id="ff-file" hidden></label>
+    </div>
+    <div class="thumbs" id="ff-thumbs"></div>
+    <p class="pick-hint" id="ff-hint">Foto dikecilkan otomatis agar hemat kuota, lalu disimpan ke Google Drive keluarga.</p>
+    ${isAdmin() ? `<details style="margin:-4px 0 12px"><summary style="font-size:12px;color:var(--muted);cursor:pointer">Atau tempel URL gambar</summary><div class="field" style="margin-top:8px"><input class="input" id="ff-url" placeholder="https://…" aria-label="URL gambar"></div></details>` : ''}
+    <div class="field"><label for="ff-j">Judul</label><input class="input" id="ff-j" name="judul" maxlength="120" placeholder="Misalnya: Lebaran di rumah Mbah"></div>
     <div class="row2"><div class="field"><label for="ff-a">Album</label><input class="input" id="ff-a" name="album" list="albums" placeholder="Umum"><datalist id="albums">${albums.map(a => `<option value="${esc(a)}">`).join('')}</datalist></div>
       <div class="field"><label for="ff-t">Tanggal</label><input class="input" id="ff-t" type="date" name="tanggal" value="${todayStr()}"></div></div>
-    <div class="field"><label for="ff-k">Keterangan</label><textarea class="input" id="ff-k" name="keterangan"></textarea></div>
+    <div class="field"><label for="ff-k">Keterangan</label><textarea class="input" id="ff-k" name="keterangan" maxlength="500"></textarea></div>
     <button class="btn primary block" type="submit">Simpan ke Galeri</button></form>`, body => {
-    const f = $('#f-foto', body);
-    $('#ff-file', f).onchange = e => uploadPicked(e.target, (url, fid) => { f.foto_url.value = url; f.file_id.value = fid; $('#drop', f).innerHTML = `<img src="${esc(url)}" alt="" style="max-width:100%;max-height:220px;border-radius:12px" referrerpolicy="no-referrer">`; });
+    const f = $('#f-foto', body), box = $('#ff-thumbs', f);
+    const draw = () => {
+      box.innerHTML = items.map((it, i) => `<div class="thumb ${it.st}"><img src="${esc(it.preview)}" alt=""><span class="st">${{ antri: '⏳', unggah: '<i class="spin"></i>', ok: '✓', gagal: '!' }[it.st]}</span><button type="button" class="rm" data-i="${i}" aria-label="Hapus foto ini">✕</button></div>`).join('');
+      const ok = items.filter(x => x.st === 'ok').length, busyN = items.filter(x => x.st === 'antri' || x.st === 'unggah').length;
+      $('#ff-hint', f).textContent = !items.length ? 'Foto dikecilkan otomatis agar hemat kuota, lalu disimpan ke Google Drive keluarga.'
+        : busyN ? `Mengunggah ${ok + 1} dari ${items.length} foto…` : `${ok} foto siap disimpan${items.some(x => x.st === 'gagal') ? ' (yang bertanda ! gagal, hapus atau pilih ulang)' : ''}.`;
+    };
+    box.onclick = e => { const b = e.target.closest('.rm'); if (!b) return; items.splice(Number(b.dataset.i), 1); draw(); };
+    let running = false;
+    const pump = async () => {
+      if (running) return; running = true;
+      for (const it of items) {
+        if (it.st !== 'antri') continue;
+        it.st = 'unggah'; draw();
+        try { const r = await uploadImageFile(it.file); it.url = r.url; it.file_id = r.file_id; it.st = 'ok'; }
+        catch (e) { it.st = 'gagal'; toast(e.message || 'Gagal mengunggah', 'error'); handleAuthErr(e); }
+        draw();
+      }
+      running = false;
+    };
+    const add = input => {
+      const files = Array.from(input.files || []).filter(x => /^image\//.test(x.type) || /\.(heic|heif|jpe?g|png|webp)$/i.test(x.name));
+      input.value = '';
+      if (!files.length) return;
+      const room = MAXN - items.length;
+      if (room <= 0) return toast('Maksimal ' + MAXN + ' foto sekali simpan', 'error');
+      if (files.length > room) toast('Hanya ' + room + ' foto pertama yang diambil (maks. ' + MAXN + ')');
+      files.slice(0, room).forEach(file => items.push({ file, preview: URL.createObjectURL(file), st: 'antri' }));
+      draw(); pump();
+    };
+    $('#ff-cam', f).onchange = e => add(e.target);
+    $('#ff-file', f).onchange = e => add(e.target);
+    if (mode === 'kamera') setTimeout(() => $('#ff-cam', f).click(), 60);
+    if (mode === 'galeri') setTimeout(() => $('#ff-file', f).click(), 60);
     f.onsubmit = async ev => {
       ev.preventDefault(); const btn = $('button[type=submit]', f); const d = formData(f);
-      if (!d.foto_url && $('#ff-url', f).value) d.foto_url = $('#ff-url', f).value.trim();
-      if (!d.foto_url) return showErr(f, 'Pilih foto atau isi URL gambar.');
+      const urlIn = $('#ff-url', f); const manual = urlIn && urlIn.value.trim();
+      if (items.some(x => x.st === 'antri' || x.st === 'unggah')) return showErr(f, 'Tunggu sampai semua foto selesai diunggah.');
+      const ready = items.filter(x => x.st === 'ok');
+      if (!ready.length && !manual) return showErr(f, 'Ambil foto dengan kamera atau pilih dari galeri HP.');
       busy(btn, true);
-      try { const r = await api('apiSaveGaleri', AUTH(), d); upsert('galeri', r); closeSheet(); toast('Foto tersimpan', 'ok'); render(); }
-      catch (e) { showErr(f, e.message); handleAuthErr(e); } finally { busy(btn, false); }
+      try {
+        const list = ready.length ? ready.map(x => ({ foto_url: x.url, file_id: x.file_id })) : [{ foto_url: manual, file_id: '' }];
+        for (let i = 0; i < list.length; i++) {
+          const rec = Object.assign({}, d, list[i]);
+          if (list.length > 1 && d.judul) rec.judul = d.judul + ' (' + (i + 1) + ')';
+          upsert('galeri', await api('apiSaveGaleri', AUTH(), rec));
+        }
+        closeSheet(); toast(list.length > 1 ? list.length + ' foto tersimpan' : 'Foto tersimpan', 'ok'); render();
+      } catch (e) { showErr(f, e.message); handleAuthErr(e); } finally { busy(btn, false); }
     };
   });
 }
-/** Mengecilkan gambar di browser (maks 1600px, JPEG) lalu mengunggah ke Drive. */
+/** Mengecilkan satu file gambar di browser (maks 1600 px, JPEG) lalu mengunggahnya ke Drive. */
+function uploadImageFile(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = async () => {
+      try {
+        const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)); const c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        const name = (file.name || 'foto').replace(/\.\w+$/, '') + '.jpg';
+        resolve(await api('apiUploadImage', AUTH(), c.toDataURL('image/jpeg', 0.85), name));
+      } catch (e) { reject(e); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject({ message: 'Format foto tidak didukung browser ini. Ubah ke JPG lalu coba lagi.' }); };
+    img.src = url;
+  });
+}
+/** Untuk foto profil dan form lain: satu file dari <input type=file>. */
 function uploadPicked(input, cb) {
   const file = input.files && input.files[0]; if (!file) return;
-  if (!/^image\//.test(file.type)) return toast('File harus gambar', 'error');
+  if (!/^image\//.test(file.type) && !/\.(heic|heif)$/i.test(file.name)) return toast('File harus gambar', 'error');
   const lbl = input.closest('label'); if (lbl) lbl.style.opacity = '.5';
-  const img = new Image(), rd = new FileReader();
-  rd.onload = () => { img.src = rd.result; };
-  img.onload = async () => {
-    const k = Math.min(1, 1600 / Math.max(img.width, img.height)); const c = document.createElement('canvas');
-    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    const data = c.toDataURL('image/jpeg', 0.85);
-    toast('Mengunggah foto…');
-    try { const r = await api('apiUploadImage', AUTH(), data, file.name.replace(/\.\w+$/, '') + '.jpg'); cb(r.url, r.file_id); toast('Foto terunggah', 'ok'); }
-    catch (e) { toast(e.message, 'error'); handleAuthErr(e); } finally { if (lbl) lbl.style.opacity = ''; }
-  };
-  img.onerror = () => toast('Gambar tidak bisa dibaca', 'error');
-  rd.readAsDataURL(file);
+  toast('Mengunggah foto…');
+  uploadImageFile(file).then(r => { cb(r.url, r.file_id); toast('Foto terunggah', 'ok'); })
+    .catch(e => { toast(e.message || 'Gagal mengunggah', 'error'); handleAuthErr(e); })
+    .then(() => { if (lbl) lbl.style.opacity = ''; input.value = ''; });
 }
 
 /* ===================== PETA ===================== */
@@ -1415,7 +1478,50 @@ function deviceId() {
   }
   return d;
 }
-function AUTH() { return (S.token || '') + '#' + deviceId(); }
+function AUTH() { return (S.token || '') + '#' + deviceId() + '#' + (localStore.get('af_gtoken') || ''); }
+
+/* ---------- Login Google (lewat pembungkus PWA di GitHub Pages) ---------- */
+function gcfg() { return (S.data && S.data.googleLogin) || {}; }
+function gUser() { return S.data && S.data.google; }
+const G_BTN = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+function googleBtn(label) { return `<button type="button" class="btn g-btn block" data-action="google-login">${G_BTN}<span>${esc(label || 'Masuk dengan Google')}</span></button>`; }
+function googleLogin() {
+  const c = gcfg();
+  if (!c.enabled) return toast('Login Google belum diaktifkan Admin.', 'error');
+  if (S.shell) { try { window.top.postMessage({ af: 'google-login' }, '*'); toast('Membuka login Google…'); return; } catch (e) {} }
+  if (!c.loginUrl) return toast('Alamat halaman login belum diatur Admin (menu 7).', 'error');
+  const u = c.loginUrl + (c.loginUrl.indexOf('?') >= 0 ? '&' : '?') + 'login=1';
+  try { window.open(u, '_top'); } catch (e) { location.href = u; }
+}
+async function googleLogout() {
+  if (!(await confirmSheet('Keluar dari akun Google?', 'Di HP ini aplikasi tidak lagi mengenali akun Google Anda sampai Anda masuk lagi.', 'Keluar'))) return;
+  try { await api('apiGoogleLogout', AUTH()); } catch (e) {}
+  localStore.set('af_gtoken', null);
+  if (S.shell) { try { window.top.postMessage({ af: 'google-logout' }, '*'); } catch (e) {} }
+  toast('Anda keluar dari akun Google'); closeSheet(); await reload();
+}
+/** Dipanggil sekali saat aplikasi dibuka: baca ?shell=1 dan ?gt=<ID token> dari pembungkus PWA. */
+function bootParams() {
+  return new Promise(res => {
+    try {
+      if (window.google && google.script && google.script.url) return google.script.url.getLocation(loc => res((loc && loc.parameter) || {}));
+    } catch (e) {}
+    const q = {}; location.search.replace(/[?&]([^=&]+)=([^&]*)/g, (m, k, v) => { q[k] = decodeURIComponent(v); }); res(q);
+  });
+}
+async function startApp() {
+  const q = await bootParams();
+  S.shell = q.shell === '1';
+  if (q.gt && q.gt !== localStore.get('af_gt_used')) {
+    localStore.set('af_gt_used', q.gt);
+    try {
+      const r = await api('apiGoogleLogin', q.gt, deviceId(), deviceLabel());
+      localStore.set('af_gtoken', r.gtoken); localStore.set('af_identify_skip', null);
+      toast(r.anggota_id ? 'Berhasil masuk dengan Google' : 'Masuk sebagai ' + r.email + '. Pilih nama Anda.', 'ok');
+    } catch (e) { toast(e.message || 'Login Google gagal', 'error'); }
+  }
+  await reload();
+}
 function me() { return S.data && S.data.me ? (index().byId[S.data.me] || null) : null; }
 function meName(a) { a = a || me(); return a ? (a.panggilan || a.nama.replace(/^(h\.|hj\.)\s*/i, '').split(' ')[0]) : ''; }
 function deviceLabel() {
@@ -1431,18 +1537,23 @@ function activeAgo(iso) {
 }
 function maybeIdentify() {
   if (window.AF_ADMIN || !S.data || S.data.needLogin || me() || !S.data.anggota.length) return;
+  // masuk dengan Google tetapi belum terhubung ke nama: selalu tanyakan
+  if (gUser() && !gUser().linked) { setTimeout(() => { if ($('#sheet').hidden && !me()) identifySheet(); }, 500); return; }
   if (Date.now() - Number(localStore.get('af_identify_skip') || 0) < 3 * 864e5) return;
   setTimeout(() => { if ($('#sheet').hidden && !me()) identifySheet(); }, 500);
 }
 function identifySheet() {
   const ix = index();
   const people = S.data.anggota.filter(alive).sort((a, b) => ix.gen[a.id] - ix.gen[b.id] || a.nama.localeCompare(b.nama));
-  openSheet('Selamat datang! 👋', `
-    <p style="margin:0 0 12px;color:#334155;font-size:14px;line-height:1.5">Siapa Anda? Pilih nama Anda <b>sekali saja</b>. Perangkat ini akan diingat, dan aplikasi langsung menyapa Anda setiap kali dibuka.</p>
+  const gu = gUser(), linking = gu && !gu.linked;
+  openSheet(linking ? 'Hubungkan akun Google' : 'Selamat datang! 👋', `
+    ${linking ? `<p style="margin:0 0 12px;color:#334155;font-size:14px;line-height:1.5">Anda masuk sebagai <b>${esc(gu.email)}</b>. Pilih nama Anda di Data Keluarga <b>sekali saja</b>. Setelah itu, di HP mana pun Anda masuk dengan akun ini, aplikasi langsung mengenali Anda.</p>`
+      : `<p style="margin:0 0 12px;color:#334155;font-size:14px;line-height:1.5">Siapa Anda? Pilih nama Anda <b>sekali saja</b>. Perangkat ini akan diingat, dan aplikasi langsung menyapa Anda setiap kali dibuka.</p>`}
     <label class="search" style="box-shadow:none;border:1.5px solid var(--line)">${SEARCH_IC}<input id="id-q" type="search" placeholder="Ketik nama Anda…" aria-label="Cari nama Anda" autocomplete="off"></label>
     <div id="id-list" class="list" style="margin-top:10px;max-height:46vh;overflow-y:auto;padding:2px"></div>
     <div class="btn-row"><button class="btn ghost" data-action="identify-new">Nama saya belum ada</button><button class="btn ghost" data-action="identify-skip">Nanti saja</button></div>
-    <p style="font-size:11px;color:var(--muted);margin:10px 0 0;line-height:1.5">Nama dipakai untuk menyapa Anda dan mencatat penulis kabar. Pilihan ini tidak menambah hak akses.</p>`, body => {
+    ${!gu && gcfg().enabled ? `<div class="or"><span>atau</span></div>${googleBtn('Masuk dengan Google agar dikenali di semua HP')}` : ''}
+    <p style="font-size:11px;color:var(--muted);margin:10px 0 0;line-height:1.5">${linking ? 'Nama yang sudah terhubung dengan akun Google lain tidak bisa dipilih. Hubungi Admin bila ada yang keliru.' : 'Nama dipakai untuk menyapa Anda dan mencatat penulis kabar. Pilihan ini tidak menambah hak akses.'}</p>`, body => {
     const q = $('#id-q', body), box = $('#id-list', body);
     const draw = () => {
       const k = q.value.trim().toLowerCase();
@@ -1458,8 +1569,10 @@ function identifySheet() {
 async function identifyAs(id) {
   toast('Menyimpan…');
   try {
-    await api('apiIdentify', AUTH(), id, deviceLabel());
-    S.data.me = id; localStore.set('af_identify_skip', null);
+    const gu = gUser();
+    if (gu && !gu.linked) { await api('apiLinkGoogle', AUTH(), id, deviceLabel()); gu.linked = true; }
+    else await api('apiIdentify', AUTH(), id, deviceLabel());
+    S.data.me = id; localStore.set('af_identify_skip', null); closeSheet();
     const nm = meName(); toast(`Halo ${nm}! Perangkat ini sudah dikenali.`, 'ok');
     S.data.aktif = [{ anggota_id: id, last_seen: nowLocalIso() }].concat((S.data.aktif || []).filter(x => x.anggota_id !== id));
     render();
@@ -1467,16 +1580,19 @@ async function identifyAs(id) {
 }
 function meSheet() {
   const m = me(); if (!m) return identifySheet();
+  if (gUser() && !gUser().linked) return identifySheet();
   openSheet('Profil Saya', `
     <div class="detail-head">${avatar(m)}<div><h3 style="margin:0;font-size:19px">${esc(m.nama)}</h3>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><span class="chip gen-${Math.min(index().gen[m.id], 7)}">${esc(genText(index().gen[m.id]))}</span><span class="chip ${isAdmin() ? '' : 'gray'}">${isAdmin() ? 'Admin' : 'Anggota'}</span></div></div></div>
-    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Perangkat ini: ${esc(deviceLabel())}. Dikenali tanpa login, sampai Anda melepasnya.</p>
+    ${gUser() ? `<div class="g-card">${G_BTN}<div><small>Masuk dengan Google</small><b>${esc(gUser().email)}</b></div></div>`
+      : `<p style="font-size:12px;color:var(--muted);margin:0 0 12px">Perangkat ini: ${esc(deviceLabel())}. Dikenali tanpa login, sampai Anda melepasnya.</p>${gcfg().enabled ? googleBtn('Masuk dengan Google agar dikenali di semua HP') : ''}`}
     <div class="list">
       <button class="item" data-action="person" data-id="${esc(m.id)}"><span class="ic ev">👤</span><span class="tx"><b>Lihat profil lengkap</b><small>Orang tua, pasangan, anak, garis silsilah</small></span></button>
       <button class="item" data-action="tree-focus" data-id="${esc(m.id)}"><span class="ic ev">🌳</span><span class="tx"><b>Posisi saya di pohon keluarga</b></span></button>
       <button class="item" data-action="add-berita"><span class="ic ev">📰</span><span class="tx"><b>Tulis kabar</b></span></button>
-      <button class="item" data-action="identify-change"><span class="ic ev">🔄</span><span class="tx"><b>Bukan saya / ganti nama</b><small>Pilih nama lain untuk perangkat ini</small></span></button>
-      <button class="item" data-action="device-forget"><span class="ic out">⏏</span><span class="tx"><b>Lepas perangkat ini</b><small>Untuk HP pinjaman atau perangkat bersama</small></span></button>
+      ${gUser() ? `<button class="item" data-action="google-logout"><span class="ic out">⏏</span><span class="tx"><b>Keluar dari akun Google</b><small>Untuk HP pinjaman atau perangkat bersama</small></span></button>`
+      : `<button class="item" data-action="identify-change"><span class="ic ev">🔄</span><span class="tx"><b>Bukan saya / ganti nama</b><small>Pilih nama lain untuk perangkat ini</small></span></button>
+      <button class="item" data-action="device-forget"><span class="ic out">⏏</span><span class="tx"><b>Lepas perangkat ini</b><small>Untuk HP pinjaman atau perangkat bersama</small></span></button>`}
     </div>`);
 }
 function activeStrip() {
@@ -1519,6 +1635,8 @@ VIEWS.akun = function () {
     <div class="card" style="display:flex;gap:14px;align-items:center"><div class="hh-avatar" style="color:#fff">${esc(initials(roleName))}</div><div style="flex:1"><small style="color:var(--muted)">Masuk sebagai</small><h3 style="margin:2px 0 0">${esc(roleName)}</h3></div></div>
     <div class="btn-row" style="margin-top:12px">${isAdmin() ? '<button class="btn ghost" data-action="logout">Keluar dari Admin</button>' : '<button class="btn primary" data-action="login-admin">Masuk sebagai Admin</button>'}
 ${S.role === 'anggota' ? '<button class="btn ghost" data-action="logout">Keluar</button>' : ''}</div>
+    ${gUser() ? `<div class="g-card" style="margin-top:12px">${G_BTN}<div style="flex:1"><small>Akun Google</small><b>${esc(gUser().email)}</b></div><button class="btn ghost sm" data-action="google-logout">Keluar</button></div>`
+      : gcfg().enabled && !window.AF_ADMIN ? `<div style="margin-top:12px">${googleBtn()}</div>` : ''}
     <button class="btn ghost block" style="margin-top:10px" data-action="reload">⟳ Muat ulang data</button>
     ${isAdmin() && S.data.appUrl && !window.AF_ADMIN ? `<a class="btn dark block" style="margin-top:10px" href="${esc(S.data.appUrl)}?page=admin" target="_blank" rel="noopener">🖥 Buka Panel Admin (web)</a>` : ''}
     ${isAdmin() ? `
@@ -1562,7 +1680,7 @@ function bindLogin(f) {
   };
 }
 async function logout() { try { await api('apiLogout', AUTH()); } catch (e) {} S.token = null; store.set('af_token', null); toast('Anda keluar'); await reload(); }
-function handleAuthErr(e) { if (e && (e.code === 'FORBIDDEN' || e.code === 'AUTH_REQUIRED')) { S.token = null; store.set('af_token', null); setTimeout(reload, 1200); } }
+function handleAuthErr(e) { if (e && (e.code === 'FORBIDDEN' || e.code === 'AUTH_REQUIRED')) { S.token = null; store.set('af_token', null); if (e.code === 'AUTH_REQUIRED') localStore.set('af_gtoken', null); setTimeout(reload, 1200); } }
 function requireAdminUI() { if (isAdmin()) return true; loginSheet('admin'); return false; }
 
 /* ---------- data lokal ---------- */
@@ -1576,7 +1694,7 @@ async function reload() {
     const d = await api('apiBootstrap', AUTH());
     S.data = d; S.role = d.role; invalidate();
     render();
-    if (d.needLogin) bindLogin($('#login-form'));
+    if (d.needLogin && $('#login-form')) bindLogin($('#login-form'));
     maybeIdentify();
   } catch (e) {
     $('#view').innerHTML = `<div class="boot"><div class="boot-logo">!</div><p><b>Gagal memuat data</b><br>${esc(e.message)}</p><button class="btn primary" data-action="reload">Coba lagi</button></div>`;
@@ -1591,6 +1709,8 @@ const ACT = {
   'nav-kas': () => go('kas'),
   'nav-dash': () => go('dashboard'),
   me: () => meSheet(),
+  'google-login': () => googleLogin(),
+  'google-logout': () => googleLogout(),
   'identify-pick': el => identifyAs(el.dataset.id),
   'identify-skip': () => { localStore.set('af_identify_skip', String(Date.now())); toast('Baik, Anda bisa memilih nama kapan saja lewat foto di kiri atas.'); },
   'identify-new': () => { S.pendingIdentify = true; formAnggota(); toast('Isi data Anda; setelah disimpan, perangkat ini langsung mengenali Anda.'); },
@@ -1613,6 +1733,7 @@ const ACT = {
         <button class="item" data-action="add-berita"><span class="ic ev">📰</span><span class="tx"><b>Tulis kabar keluarga</b><small>Bagikan kabar terbaru Anda</small></span></button>
         <button class="item" data-action="add-anggota"><span class="ic ev">👤</span><span class="tx"><b>Tambah anggota keluarga</b><small>Anak, cucu, atau pasangan baru</small></span></button>
         <button class="item" data-action="add-agenda"><span class="ic ev">📅</span><span class="tx"><b>Tambah agenda</b><small>Arisan, syukuran, pertemuan</small></span></button>
+        <button class="item" data-action="add-foto"><span class="ic ev">📷</span><span class="tx"><b>Tambah foto ke galeri</b><small>Dari kamera atau galeri HP</small></span></button>
         <button class="item" data-action="login-admin"><span class="ic ev">🔐</span><span class="tx"><b>Masuk sebagai Admin</b><small>Kas, laporan, dan pengaturan</small></span></button></div>`);
       return requireAdminUI();
     }
@@ -1660,7 +1781,9 @@ const ACT = {
   'edit-agenda': el => formAgenda(S.data.agenda.find(a => a.id === el.dataset.id)),
   'del-agenda': async el => { if (await confirmSheet('Hapus agenda?', 'Agenda akan disembunyikan dari aplikasi.')) doDelete('apiDeleteAgenda', 'agenda', el.dataset.id); },
   'f-agenda': el => { S.agenda.tab = el.dataset.v; render(); },
-  'add-foto': () => requireAdminUI() && formFoto(),
+  'add-foto': () => requireMemberUI() && formFoto(),
+  'foto-kamera': () => requireMemberUI() && formFoto('kamera'),
+  'foto-galeri': () => requireMemberUI() && formFoto('galeri'),
   foto: el => lightbox(el.dataset.id),
   'f-album': el => { S.galeri.album = el.dataset.v; render(); },
   'pick-map': el => mapPicker(el.closest('form')),
@@ -1697,4 +1820,4 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#l
 
 /* ---------- start ---------- */
 // Panel admin web memulai sendiri setelah AdminScripts dimuat.
-if (!window.AF_ADMIN) { S.token = store.get('af_token'); reload(); }
+if (!window.AF_ADMIN) { S.token = store.get('af_token'); startApp(); }

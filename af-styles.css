@@ -383,3 +383,24 @@ table.tbl{width:100%;border-collapse:collapse;font-size:12px;min-width:520px}
 .geo-status .spin{display:inline-block;width:12px;height:12px;border:2px solid #b8cdf5;border-top-color:#2f6fed;border-radius:50%;vertical-align:-2px;margin-right:4px;animation:geospin .8s linear infinite}
 @keyframes geospin{to{transform:rotate(360deg)}}
 .input.flash{box-shadow:0 0 0 3px rgba(34,197,94,.35);border-color:#22c55e;transition:box-shadow .3s}
+
+/* ===== v3.5: login Google & tambah foto ===== */
+.g-btn{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f2937;border:1.5px solid #dadce0;font-weight:700}
+.g-btn:active{background:#f1f5f9}
+.g-card{display:flex;align-items:center;gap:12px;background:#f4f7fc;border-radius:14px;padding:10px 12px;margin:0 0 12px}
+.g-card small{display:block;color:var(--muted);font-size:11px}.g-card b{font-size:13.5px;word-break:break-all}
+.or{display:flex;align-items:center;gap:10px;margin:14px 0;color:var(--muted);font-size:12px}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.pick-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.pick-btn{display:flex;flex-direction:column;align-items:center;gap:2px;padding:16px 8px;border:2px dashed #c7d6ef;border-radius:16px;background:#f8fafd;cursor:pointer;text-align:center}
+.pick-btn span{font-size:28px;line-height:1.1}.pick-btn b{font-size:14px;color:var(--navy)}.pick-btn small{font-size:11px;color:var(--muted)}
+.pick-btn:active{background:#eef4ff;border-color:var(--blue)}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px;margin-bottom:8px}
+.thumb{position:relative;aspect-ratio:1;border-radius:12px;overflow:hidden;background:#e8eef8}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb.antri img,.thumb.unggah img{opacity:.55}
+.thumb .st{position:absolute;left:5px;bottom:5px;min-width:20px;height:20px;border-radius:10px;background:rgba(15,27,51,.75);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;padding:0 5px}
+.thumb.ok .st{background:#16a34a}.thumb.gagal .st{background:#dc2626}
+.thumb .st .spin{width:10px;height:10px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;display:inline-block;animation:geospin .8s linear infinite}
+.thumb .rm{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(15,27,51,.7);color:#fff;font-size:11px;cursor:pointer}
+.pick-hint{font-size:12px;color:var(--muted);margin:0 0 12px;text-align:center}
