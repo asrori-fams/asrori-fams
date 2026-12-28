@@ -1,6 +1,6 @@
 // Service worker minimal: menyimpan cangkang (ikon, splash) agar aplikasi bisa dipasang
 // dan tetap menampilkan layar pembuka saat sinyal buruk. Data keluarga TIDAK disimpan di HP.
-const CACHE = 'asrori-shell-v2';
+const CACHE = 'asrori-shell-v3';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './favicon-64.png'];
 
 self.addEventListener('install', e => {

@@ -4,11 +4,15 @@
   <meta charset="utf-8">
   <!-- =====================================================================
        Asrori Fam's — pembungkus aplikasi (PWA) untuk dipasang di layar HP.
-       SATU-SATUNYA yang perlu diubah: APP_URL di bawah, isi dengan URL
-       web app Apps Script yang berakhiran /exec.
+       Yang perlu diisi:
+       1. APP_URL          : URL web app Apps Script yang berakhiran /exec.
+       2. GOOGLE_CLIENT_ID : (opsional, untuk login Google) OAuth Client ID
+                             yang sama dengan menu 7 di spreadsheet.
+                             Biarkan kosong bila tidak memakai login Google.
        ===================================================================== -->
   <script>
-    const APP_URL = 'https://script.google.com/macros/s/AKfycbyavq6dK8MCcMyr1sqPdiuWaPCSFDbYAe9jS6ttStDff0tmStfxRrgSHk4sk7G4AXPM/exec';
+    const APP_URL = 'TEMPEL_URL_EXEC_DI_SINI';
+    const GOOGLE_CLIENT_ID = '';
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Asrori Fam's</title>
@@ -32,6 +36,18 @@
     .splash button { border: 0; background: #fff; color: #1e3a6e; font-weight: 700; font-size: 15px; padding: 12px 22px; border-radius: 14px; }
     .hide { opacity: 0; pointer-events: none; }
     @keyframes p { 50% { transform: scale(.94); } }
+    .login { position: fixed; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; padding: 20px;
+      background: rgba(15,27,51,.55); backdrop-filter: blur(4px); }
+    .login[hidden] { display: none; }
+    .login .card { width: 100%; max-width: 360px; background: #fff; border-radius: 22px; padding: 24px 22px 18px; text-align: center; color: #14254a;
+      box-shadow: 0 30px 60px -20px rgba(0,0,0,.5); }
+    .login img { width: 64px; height: 64px; border-radius: 18px; }
+    .login h2 { margin: 12px 0 4px; font-size: 20px; }
+    .login p { margin: 0 0 16px; font-size: 13.5px; color: #64748b; line-height: 1.5; }
+    .login #gbtn { display: flex; justify-content: center; min-height: 44px; }
+    .login small { display: block; margin-top: 14px; font-size: 11px; color: #94a3b8; line-height: 1.5; }
+    .login .cancel { margin-top: 10px; border: 0; background: none; color: #64748b; font-size: 14px; padding: 8px; }
+    .login .err { color: #b91c1c; font-size: 13px; margin-top: 8px; }
   </style>
 </head>
 <body>
@@ -41,29 +57,86 @@
     <p id="msg">Memuat aplikasi keluarga…</p>
     <button id="retry" hidden>Coba lagi</button>
   </div>
+  <div class="login" id="login" hidden role="dialog" aria-modal="true" aria-labelledby="lg-t">
+    <div class="card">
+      <img src="icon-192.png" alt="">
+      <h2 id="lg-t">Masuk ke Asrori Fam's</h2>
+      <p>Gunakan akun Google Anda. Cukup sekali; berikutnya aplikasi langsung mengenali Anda di HP mana pun.</p>
+      <div id="gbtn"></div>
+      <div class="err" id="lg-err" hidden></div>
+      <small>Aplikasi hanya menerima nama dan email akun Google untuk mengenali Anda. Tidak ada akses ke Gmail, Drive, atau kontak.</small>
+      <button class="cancel" id="lg-x">Nanti saja</button>
+    </div>
+  </div>
   <script>
     const splash = document.getElementById('splash'), msg = document.getElementById('msg'), retry = document.getElementById('retry');
+    const loginBox = document.getElementById('login'), lgErr = document.getElementById('lg-err');
     function fail(text) { msg.textContent = text; retry.hidden = false; splash.classList.remove('hide'); }
-    function start() {
-      retry.hidden = true; msg.textContent = 'Memuat aplikasi keluarga…';
+    function start(idToken) {
+      retry.hidden = true; msg.textContent = idToken ? 'Masuk dengan akun Google…' : 'Memuat aplikasi keluarga…';
       if (!/^https:\/\/script\.google\.com\/.+\/exec/.test(APP_URL)) {
         msg.textContent = 'APP_URL belum diisi. Buka index.html, tempel URL web app Apps Script yang berakhiran /exec.';
         return;
       }
       if (!navigator.onLine) { fail('Tidak ada koneksi internet. Aplikasi ini butuh internet untuk mengambil data.'); return; }
       const old = document.querySelector('iframe'); if (old) old.remove();
+      if (idToken) splash.classList.remove('hide');
       const f = document.createElement('iframe');
-      f.src = APP_URL;
+      // shell=1 memberi tahu aplikasi bahwa ia berjalan di pembungkus ini (tombol Google memanggil halaman ini)
+      f.src = APP_URL + '?shell=1' + (idToken ? '&gt=' + encodeURIComponent(idToken) : '');
       f.title = "Asrori Fam's";
-      f.allow = 'geolocation; clipboard-write; fullscreen';
+      f.allow = 'geolocation; camera; clipboard-write; fullscreen';
       let done = false;
       f.onload = () => { done = true; setTimeout(() => splash.classList.add('hide'), 600); };
       setTimeout(() => { if (!done) fail('Server lambat merespons. Periksa koneksi lalu coba lagi.'); }, 25000);
       document.body.appendChild(f);
     }
-    retry.onclick = start;
+    retry.onclick = () => start();
     window.addEventListener('online', () => { if (!retry.hidden) start(); });
+
+    /* ---------- Login Google (Google Identity Services) ---------- */
+    let gisReady = null;
+    function loadGis() {
+      if (gisReady) return gisReady;
+      gisReady = new Promise((res, rej) => {
+        const s = document.createElement('script');
+        s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+        s.onload = () => {
+          google.accounts.id.initialize({
+            client_id: GOOGLE_CLIENT_ID,
+            callback: r => { loginBox.hidden = true; start(r.credential); },
+            auto_select: true, itp_support: true, use_fedcm_for_prompt: true, context: 'signin'
+          });
+          res();
+        };
+        s.onerror = () => { gisReady = null; rej(new Error('gis')); };
+        document.head.appendChild(s);
+      });
+      return gisReady;
+    }
+    function showLogin() {
+      lgErr.hidden = true;
+      if (!GOOGLE_CLIENT_ID) { lgErr.textContent = 'Login Google belum diatur: GOOGLE_CLIENT_ID di index.html masih kosong.'; lgErr.hidden = false; loginBox.hidden = false; return; }
+      loginBox.hidden = false;
+      loadGis().then(() => {
+        const box = document.getElementById('gbtn'); box.innerHTML = '';
+        google.accounts.id.renderButton(box, { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with', locale: 'id', width: 280 });
+        google.accounts.id.prompt();
+      }).catch(() => { lgErr.textContent = 'Layanan login Google tidak bisa dimuat. Periksa internet lalu coba lagi.'; lgErr.hidden = false; });
+    }
+    document.getElementById('lg-x').onclick = () => { loginBox.hidden = true; };
+    // Pesan dari aplikasi di dalam iframe
+    window.addEventListener('message', e => {
+      if (!/^https:\/\/([\w-]+\.)*(googleusercontent\.com|script\.google\.com)$/.test(e.origin)) return;
+      const d = e.data || {};
+      if (d.af === 'google-login') showLogin();
+      if (d.af === 'google-logout' && GOOGLE_CLIENT_ID) loadGis().then(() => google.accounts.id.disableAutoSelect()).catch(() => {});
+    });
+
+    const wantLogin = /[?&]login=1/.test(location.search);
+    if (wantLogin) { try { history.replaceState(null, '', location.pathname); } catch (e) {} }
     start();
+    if (wantLogin) showLogin();
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   </script>
 </body>
