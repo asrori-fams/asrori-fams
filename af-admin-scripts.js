@@ -155,12 +155,13 @@ VIEWS.ringkasan = function () {
   <div class="two-col">
     <div style="display:flex;flex-direction:column;gap:16px">
       <section class="adm-card"><h3>Perlu tindakan</h3><p class="sub">Berita menunggu persetujuan dan iuran ${esc(BULAN[Number(p.slice(5)) - 1])} yang belum masuk.</p>
+        ${konfPending().map(k => `<div class="todo">${avatar(index().byId[k.anggota_id])}<span class="tx"><b>${esc(nameOf(k.anggota_id) || 'Anggota')} · ${esc(rp(k.jumlah))}</b><small>Konfirmasi iuran ${esc(periodeTxt(k.periode))} · ${esc(k.metode)}</small></span>${k.bukti_url ? `<a class="mini" href="${esc(k.bukti_url)}" target="_blank" rel="noopener">Bukti</a>` : ''}<button class="mini green" data-action="konf-terima" data-id="${esc(k.id)}">Terima</button><button class="mini red" data-action="konf-tolak" data-id="${esc(k.id)}">Tolak</button></div>`).join('')}
         ${pend.map(b => `<div class="todo"><span class="ic ev" style="width:38px;height:38px;border-radius:12px;display:grid;place-items:center">${bMeta(b.kategori)[0]}</span>
           <span class="tx"><b>${esc(b.judul)}</b><small>${esc(nameOf(b.penulis_id) || 'Anggota')} · ${esc(timeAgo(b.created_at))}</small></span>
           <button class="mini" data-action="berita-detail" data-id="${esc(b.id)}">Baca</button><button class="mini green" data-action="berita-mod" data-v="terbit" data-id="${esc(b.id)}">Terbitkan</button><button class="mini red" data-action="berita-mod" data-v="tolak" data-id="${esc(b.id)}">Tolak</button></div>`).join('')}
         ${iu.belum.slice(0, 8).map(a => `<div class="todo">${avatar(a)}<span class="tx"><b>${esc(a.nama)}</b><small>Belum iuran ${esc(fmtMonth(p))}</small></span><button class="mini blue" data-action="catat-iuran" data-id="${esc(a.id)}">Catat iuran</button></div>`).join('')}
         ${iu.belum.length > 8 ? `<p style="font-size:12px;color:var(--muted);margin:8px 0 0">+${iu.belum.length - 8} anggota lain · <button class="link" data-action="adm-nav" data-k="@iuran">lihat rekap</button></p>` : ''}
-        ${!pend.length && !iu.belum.length ? '<div class="empty" style="padding:16px"><b>Semua beres</b>Tidak ada berita yang menunggu dan iuran bulan ini lengkap.</div>' : ''}
+        ${!pend.length && !iu.belum.length && !konfPending().length ? '<div class="empty" style="padding:16px"><b>Semua beres</b>Tidak ada berita yang menunggu dan iuran bulan ini lengkap.</div>' : ''}
       </section>
       <section class="adm-card chart-card"><h3>Arus kas ${y}</h3><p class="sub">Pemasukan vs pengeluaran per bulan</p><div class="chart">${barChart(mIn, mOut)}</div>
         <div class="legend"><span><i style="background:#22c55e"></i>Masuk</span><span><i style="background:#f87171"></i>Keluar</span></div></section>

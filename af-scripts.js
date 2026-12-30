@@ -90,9 +90,11 @@ function isActive(a) { return String(a.is_active).toUpperCase() !== 'FALSE'; }
 function wajib(a) { return String(a.wajib_iuran).toUpperCase() === 'TRUE'; }
 function alive(a) { return !a.tgl_wafat; }
 function spouseIds(a) { return String(a && a.pasangan_id || '').split(',').map(s => s.trim()).filter(Boolean); }
+/** Versi kecil foto Google Drive: grid & avatar tidak perlu mengunduh ukuran penuh (hemat kuota). */
+function thumb(u, w) { u = String(u || ''); return /drive\.google\.com\/thumbnail/.test(u) ? (/[?&]sz=/.test(u) ? u.replace(/([?&]sz=)w?\d+/, '$1w' + w) : u + '&sz=w' + w) : u; }
 function avatar(a, cls = '') {
   if (!a) return `<span class="avatar av-L ${cls}">?</span>`;
-  const img = a.foto_url ? `<img src="${esc(a.foto_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(initials(a.nama));
+  const img = a.foto_url ? `<img src="${esc(thumb(a.foto_url, 160))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(initials(a.nama));
   return `<span class="avatar av-${a.jenis_kelamin === 'P' ? 'P' : 'L'} ${cls}">${img}</span>`;
 }
 function years(a) {
@@ -295,20 +297,20 @@ VIEWS.home = function () {
   const keluarBln = sumKas(k => k.jenis === 'Keluar' && ym(k.tanggal) === p);
   const masukLalu = sumKas(k => k.jenis === 'Masuk' && ym(k.tanggal) === addMonths(p, -1));
   const nBerita = isMember() ? beritaBaru() + beritaPending() : 0;
-  const notif = upcomingAgenda(7).length + birthdaysThisMonth().filter(a => a.tgl_lahir.slice(5) === t.slice(5)).length + nBerita;
+  const notif = upcomingAgenda(7).length + peringatan(0).length + nBerita + konfPending().length;
   const newPhoto = S.data.galeri.some(g => (g.created_at || g.tanggal || '') >= addDays(t, -14));
   const logo = st.logo_url ? `<img src="${esc(st.logo_url)}" alt="" referrerpolicy="no-referrer">` : 'A';
   const m = me();
   const greet = m ? meName(m) : (S.role === 'admin' ? 'Admin' : 'Keluarga');
   const hhSub = (m ? genLabel(index().gen[m.id]) + ' \u00b7 ' : '') + st.nama_keluarga + (isAdmin() ? ' \u00b7 Admin' : '');
-  const hhAvatar = m ? (m.foto_url ? `<img src="${esc(m.foto_url)}" alt="" referrerpolicy="no-referrer">` : esc(initials(m.nama))) : logo;
+  const hhAvatar = m ? (m.foto_url ? `<img src="${esc(thumb(m.foto_url, 160))}" alt="" referrerpolicy="no-referrer">` : esc(initials(m.nama))) : logo;
   const nb = isMember() ? beritaBaru() : 0, np = beritaPending();
   const tiles = [
     ['anggota', 'keluarga', 'Data<br>Keluarga', `<span class="badge" style="background:#1e3a6e">${S.data.anggota.length}</span>`],
     ['berita', 'berita', 'Kabar<br>Keluarga', np ? `<span class="badge" style="background:#f59e0b">${np}</span>` : nb ? `<span class="badge">${nb}</span>` : ''],
     ['pohon', 'pohon', 'Pohon<br>Keluarga', ''],
     ['galeri', 'galeri', 'Galeri', newPhoto ? '<span class="badge new">NEW</span>' : ''],
-    ['kas', 'kas', 'Kas<br>Keluarga', ''],
+    ['kas', 'kas', 'Kas<br>Keluarga', konfPending().length ? `<span class="badge" style="background:#16a34a">${konfPending().length}</span>` : ''],
     ['laporan', 'laporan', 'Laporan<br>Keuangan', ''],
     ['dashboard', 'dashboard', 'Dashboard<br>Keuangan', ''],
     ['agenda', 'agenda', 'Agenda', upcomingAgenda(30).length ? `<span class="badge">${upcomingAgenda(30).length}</span>` : ''],
@@ -473,13 +475,16 @@ function personDetail(id) {
       ${hp ? `<dt>WhatsApp</dt><dd>${hp}</dd>` : ''}
       ${a.email ? `<dt>Email</dt><dd>${esc(a.email)}</dd>` : ''}
       ${a.alamat ? `<dt>Alamat</dt><dd>${esc(a.alamat)}${a.lat && a.lng ? ` · <a href="https://www.google.com/maps?q=${esc(a.lat)},${esc(a.lng)}" target="_blank" rel="noopener">Peta</a>` : ''}</dd>` : ''}
+      ${a.tgl_menikah ? `<dt>Menikah</dt><dd>${fmtDate(a.tgl_menikah)}</dd>` : ''}
+      ${a.tgl_wafat ? (() => { const h = nextHaul(a); return h ? `<dt>Haul</dt><dd>${esc(h.hijri)} · haul ke-${h.ke} sekitar ${fmtDate(h.tgl)}</dd>` : ''; })() : ''}
       <dt>Keturunan</dt><dd>${kids.length} anak · ${cucu.length} cucu · ${desc} total</dd>
       ${a.catatan ? `<dt>Catatan</dt><dd>${esc(a.catatan)}</dd>` : ''}
     </dl>
+    ${S.data.contactsHidden && a.kontak_tersembunyi ? `<div class="lock-note">🔒 <span>Nomor HP dan alamat disembunyikan untuk menjaga privasi keluarga. ${gcfg().enabled ? 'Masuk dengan Google untuk melihatnya.' : S.data.memberPin ? 'Masuk dengan PIN keluarga untuk melihatnya.' : 'Minta Admin mengaktifkan login Google.'}</span></div>${gcfg().enabled ? googleBtn() : S.data.memberPin ? '<button class="btn ghost block" data-action="login-member">Masuk dengan PIN keluarga</button>' : ''}` : ''}
     ${path.length > 1 ? `<h4 style="margin:16px 0 8px;font-size:13px">Garis silsilah</h4><div class="path">${path.map((p, i) => `<span>${esc(nameOf(p))}</span>${i < path.length - 1 ? '›' : ''}`).join('')}</div>` : ''}
     ${rel(parents, 'Orang tua')}${rel(spouseIds(a), 'Pasangan')}${rel(siblings, 'Saudara kandung')}${rel(kids, 'Anak')}
     <div class="btn-row" style="margin-top:18px"><button class="btn dark" data-action="tree-focus" data-id="${esc(id)}">Lihat di Pohon</button>
-      ${isAdmin() ? `<button class="btn ghost" data-action="edit-anggota" data-id="${esc(id)}">Edit</button>` : ''}</div>
+      ${isAdmin() ? `<button class="btn ghost" data-action="edit-anggota" data-id="${esc(id)}">Edit</button>` : S.data.me === id ? `<button class="btn ghost" data-action="edit-profil">✏️ Edit profil saya</button>` : ''}</div>
     ${isMember() ? `<div class="btn-row"><button class="btn ghost" data-action="add-child" data-id="${esc(id)}">+ Tambah anak</button>${isAdmin() ? `<button class="btn danger" data-action="del-anggota" data-id="${esc(id)}">Hapus</button>` : ''}</div>` : ''}`);
 }
 
@@ -490,7 +495,7 @@ function formAnggota(a, preset) {
   const opts = (jk, sel) => {
     const cand = S.data.anggota.filter(x => (!jk || x.jenis_kelamin === jk) && x.id !== a.id);
     const byG = {}; cand.forEach(x => (byG[ix.gen[x.id]] = byG[ix.gen[x.id]] || []).push(x));
-    return '<option value="">— Tidak diketahui / di luar data —</option>' + Object.keys(byG).map(Number).sort((x, y) => x - y).map(g =>
+    return '<option value="">Tidak diketahui / di luar data</option>' + Object.keys(byG).map(Number).sort((x, y) => x - y).map(g =>
       `<optgroup label="${esc(genText(g))}">${byG[g].sort((x, y) => x.nama.localeCompare(y.nama)).map(x =>
         `<option value="${esc(x.id)}" data-gen="${g}" ${x.id === sel ? 'selected' : ''} ${g >= MAX_GEN && x.id !== sel ? 'disabled' : ''}>${esc(x.nama)}</option>`).join('')}</optgroup>`).join('');
   };
@@ -516,6 +521,7 @@ function formAnggota(a, preset) {
     <div class="field"><label for="fa-ayah">Ayah</label><select class="input" id="fa-ayah" name="ayah_id">${opts('L', a.ayah_id)}</select></div>
     <div class="field"><label for="fa-ibu">Ibu</label><select class="input" id="fa-ibu" name="ibu_id">${opts('P', a.ibu_id)}</select></div>
     <div class="field"><label for="fa-ps">Pasangan</label><select class="input" id="fa-ps" name="pasangan_id" multiple size="4">${S.data.anggota.filter(x => x.id !== a.id).sort((x, y) => x.nama.localeCompare(y.nama)).map(x => `<option value="${esc(x.id)}" ${sp.includes(x.id) ? 'selected' : ''}>${esc(x.nama)}</option>`).join('')}</select><span class="hint">Tahan Ctrl/⌘ untuk memilih lebih dari satu. Pasangan otomatis tercatat timbal balik.</span></div>
+    <div class="field"><label for="fa-nk">Tanggal menikah</label><input class="input" id="fa-nk" type="date" name="tgl_menikah" value="${esc(a.tgl_menikah || '')}"><span class="hint">Untuk pengingat ulang tahun pernikahan. Otomatis tercatat juga pada pasangan.</span></div>
     <h4 style="margin:6px 0 10px;font-size:14px">Kontak & domisili</h4>
     <div class="row2"><div class="field"><label for="fa-hp">No. HP / WA</label><input class="input" id="fa-hp" name="no_hp" inputmode="tel" value="${esc(a.no_hp || '')}"></div>
       <div class="field"><label for="fa-pk">Pekerjaan</label><input class="input" id="fa-pk" name="pekerjaan" value="${esc(a.pekerjaan || '')}"></div></div>
@@ -553,13 +559,24 @@ function formAnggota(a, preset) {
       if (!d.nama) return showErr(f, 'Nama wajib diisi.');
       if (!d.jenis_kelamin) return showErr(f, 'Jenis kelamin wajib dipilih.');
       busy(btn, true);
-      try {
+      const save = async () => {
         if (S.pendingIdentify && !d.id) d.self = true;
         const saved = await api('apiSaveAnggota', AUTH(), d); closeSheet(); toast('Data anggota tersimpan', 'ok');
         if (S.pendingIdentify && saved && saved.id && !d.id) { S.pendingIdentify = false; await api('apiIdentify', AUTH(), saved.id, deviceLabel()); }
         await reload();
-      }
-      catch (e) { showErr(f, e.message); handleAuthErr(e); } finally { busy(btn, false); }
+      };
+      try { await save(); }
+      catch (e) {
+        if (e.code === 'DUPLICATE') {
+          busy(btn, false);
+          if (await confirmSheet('Nama ini sudah ada', e.message, 'Ya, orang yang berbeda')) {
+            d.force = true;
+            try { await save(); } catch (e2) { toast(e2.message, 'error'); handleAuthErr(e2); }
+          } else toast('Tidak disimpan. Periksa data yang sudah ada di Data Keluarga.');
+          return;
+        }
+        showErr(f, e.message); handleAuthErr(e);
+      } finally { busy(btn, false); }
     };
   });
 }
@@ -585,6 +602,7 @@ VIEWS.pohon = function () {
       </select>
       <button class="btn ghost sm" data-action="tree-spouse" title="Tampilkan/sembunyikan pasangan">${T.showSpouse ? '♥ Pasangan: on' : '♡ Pasangan: off'}</button>
       <button class="btn ghost sm" data-action="tree-expand" aria-label="Buka semua cabang">⇲</button>
+      <button class="btn ghost sm" data-action="tree-print" aria-label="Cetak silsilah">🖨</button>
     </div>
     <div class="tree-stats"><span class="chip">${st.n} orang</span><span class="chip">${st.maxDepth} generasi</span><span class="chip green">${st.alive} hidup</span><span class="chip gray">${st.dead} wafat</span></div>
     <div class="tree-stage" id="tree-stage">
@@ -732,7 +750,7 @@ function formKas(k, preset) {
   k = Object.assign({ jenis: 'Masuk', tanggal: todayStr(), metode: 'Tunai' }, preset || {}, k || {});
   const katOpts = j => S.data.kategori.filter(c => c.jenis === j).map(c => `<option ${c.nama === k.kategori ? 'selected' : ''}>${esc(c.nama)}</option>`).join('');
   const iu = iuranStatus(k.periode || ym(k.tanggal));
-  const memberOpts = '<option value="">— Tidak terkait anggota —</option>' + iu.belum.concat(S.data.anggota.filter(a => !iu.belum.includes(a)))
+  const memberOpts = '<option value="">Tidak terkait anggota</option>' + iu.belum.concat(S.data.anggota.filter(a => !iu.belum.includes(a)))
     .map(a => `<option value="${esc(a.id)}" ${a.id === k.anggota_id ? 'selected' : ''}>${esc(a.nama)}${iu.belum.includes(a) ? ' • belum iuran' : ''}</option>`).join('');
   openSheet(k.id ? 'Edit Transaksi' : 'Catat Transaksi', `
   <form id="f-kas" novalidate><input type="hidden" name="id" value="${esc(k.id || '')}"><input type="hidden" name="jenis" value="${esc(k.jenis)}">
@@ -931,6 +949,7 @@ VIEWS.dashboard = function () {
       ${iu.list.length ? `<div style="display:flex;gap:16px;align-items:center"><div class="ring" style="--p:${iu.pct};background:conic-gradient(var(--green) ${iu.pct}%,#e2e8f0 0)"><b style="color:var(--text)">${iu.pct}%</b></div>
         <div style="flex:1;min-width:0">${iu.belum.length ? `<small style="color:var(--muted);font-weight:700">Belum bayar</small><div class="rel-list" style="margin-top:6px">${iu.belum.slice(0, 12).map(a => `<button data-action="${isAdmin() ? 'catat-iuran' : 'person'}" data-id="${esc(a.id)}">${avatar(a)}${esc(a.panggilan || a.nama.split(' ')[0])}</button>`).join('')}</div>` : '<b class="in">Semua sudah lunas 🎉</b>'}</div></div>` : '<p class="empty" style="padding:8px">Belum ada anggota yang ditandai wajib iuran.</p>'}
       <style>.chart-card .ring::before{background:#fff}</style></div>
+    ${konfCard()}
     <div class="card chart-card" style="margin-top:12px"><h4>Komposisi pengeluaran</h4><p class="sub">Per kategori, ${y}</p>${donut(oc)}</div>
     <div class="card chart-card" style="margin-top:12px"><h4>Komposisi pemasukan</h4><p class="sub">Per kategori, ${y}</p>${donut(byCat('Masuk'))}</div>
     <div class="card chart-card" style="margin-top:12px"><h4>Kontributor terbesar</h4><p class="sub">Total setoran anggota ${y}</p>
@@ -987,17 +1006,17 @@ VIEWS.agenda = function () {
   const up = S.data.agenda.filter(a => a.tanggal >= t).sort((a, b) => (a.tanggal + a.jam).localeCompare(b.tanggal + b.jam));
   const past = S.data.agenda.filter(a => a.tanggal < t).sort((a, b) => b.tanggal.localeCompare(a.tanggal));
   const list = tab === 'mendatang' ? up : past;
-  const bd = birthdaysThisMonth();
   return subhead('Agenda Keluarga', { action: addBtn('add-agenda', 'Tambah agenda', 'agenda') }) + `<div class="page">
     <div class="seg">${[['mendatang', 'Mendatang (' + up.length + ')'], ['lalu', 'Sudah lewat (' + past.length + ')']].map(x => `<button class="${tab === x[0] ? 'active' : ''}" data-action="f-agenda" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>
     <div class="list" style="margin-top:12px">${list.map(a => {
       const [, m, d] = a.tanggal.split('-'); const days = Math.round((new Date(a.tanggal) - new Date(t)) / 864e5);
       return `<button class="item" data-action="agenda-detail" data-id="${esc(a.id)}"><span class="ag-date ${a.tanggal < t ? 'past' : ''}"><b>${Number(d)}</b><small>${BLN[Number(m) - 1]}</small></span>
         <span class="tx"><b>${esc(a.judul)}</b><small>${a.jam ? esc(a.jam) + ' · ' : ''}${esc(a.lokasi || 'Lokasi belum diisi')}</small></span>
-        ${a.tanggal >= t ? `<span class="chip ${days <= 7 ? 'amber' : ''}">${days === 0 ? 'Hari ini' : days + ' hari'}</span>` : ''}</button>`;
+        ${a.tanggal >= t ? `<span class="chip ${days <= 7 ? 'amber' : ''}">${days === 0 ? 'Hari ini' : days + ' hari'}</span>` : ''}${rsvpCount(a.id).orang ? `<span class="chip green">✓ ${rsvpCount(a.id).orang}</span>` : ''}</button>`;
     }).join('') || '<div class="empty"><b>Tidak ada agenda</b></div>'}</div>
-    ${tab === 'mendatang' && bd.length ? `<div class="section-head" style="margin-top:22px"><h3 style="font-size:16px">🎂 Ulang tahun ${BULAN[Number(t.slice(5, 7)) - 1]}</h3></div>
-      <div class="list">${bd.map(a => `<button class="item" data-action="person" data-id="${esc(a.id)}">${avatar(a)}<span class="tx"><b>${esc(a.nama)}</b><small>${Number(a.tgl_lahir.slice(8))} ${BULAN[Number(a.tgl_lahir.slice(5, 7)) - 1]} · genap ${Number(t.slice(0, 4)) - Number(a.tgl_lahir.slice(0, 4))} tahun</small></span>${a.tgl_lahir.slice(5) === t.slice(5) ? '<span class="chip green">Hari ini</span>' : ''}</button>`).join('')}</div>` : ''}
+    ${tab === 'mendatang' ? (() => { const pr = peringatan(60); return pr.length ? `<div class="section-head" style="margin-top:22px"><h3 style="font-size:16px">Peringatan keluarga · 60 hari</h3></div>
+      <p style="font-size:12px;color:var(--muted);margin:-4px 4px 10px">Ulang tahun, haul (kalender Hijriah), dan ulang tahun pernikahan.</p>
+      <div class="list">${pr.map(peringatanItem).join('')}</div>` : ''; })() : ''}
   </div>`;
 };
 function gcalLink(a) {
@@ -1013,7 +1032,9 @@ function agendaDetail(id) {
     <dl class="dl"><dt>Tanggal</dt><dd>${fmtDate(a.tanggal, true)}</dd>${a.jam ? `<dt>Jam</dt><dd>${esc(a.jam)} WIB</dd>` : ''}
       ${a.lokasi ? `<dt>Lokasi</dt><dd>${esc(a.lokasi)}</dd>` : ''}${a.penanggung_jawab ? `<dt>PJ</dt><dd>${esc(a.penanggung_jawab)}</dd>` : ''}
       ${a.deskripsi ? `<dt>Keterangan</dt><dd style="white-space:pre-line">${esc(a.deskripsi)}</dd>` : ''}</dl>
+    ${rsvpBlock(a)}
     <div class="btn-row" style="margin-top:16px"><a class="btn primary" href="${esc(gcalLink(a))}" target="_blank" rel="noopener">+ Google Calendar</a>${maps ? `<a class="btn ghost" href="${esc(maps)}" target="_blank" rel="noopener">Petunjuk arah</a>` : ''}</div>
+    <a class="btn wa block" style="margin-top:8px" href="${esc(waLink('', agendaShareText(a, maps)))}" target="_blank" rel="noopener">${WA_IC} Bagikan ke grup WhatsApp</a>
     ${isAdmin() ? `<div class="btn-row"><button class="btn ghost" data-action="edit-agenda" data-id="${esc(id)}">Edit</button><button class="btn danger" data-action="del-agenda" data-id="${esc(id)}">Hapus</button></div>` : ''}`);
 }
 function formAgenda(a) {
@@ -1048,7 +1069,7 @@ VIEWS.galeri = function () {
   return subhead('Galeri Keluarga', { action: addBtn('add-foto', 'Tambah foto', 'galeri') }) + `<div class="page">
     <div class="filters" style="margin-bottom:12px"><button class="pill ${!al ? 'active' : ''}" data-action="f-album" data-v="">Semua (${S.data.galeri.length})</button>${albums.map(a => `<button class="pill ${al === a ? 'active' : ''}" data-action="f-album" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div>
     ${isMember() ? `<div class="btn-row" style="margin:0 0 12px"><button class="btn primary" data-action="foto-kamera">📷 Kamera</button><button class="btn ghost" data-action="foto-galeri">🖼️ Dari galeri HP</button></div>` : ''}
-    <div class="gallery">${list.map(g => `<button data-action="foto" data-id="${esc(g.id)}" aria-label="${esc(g.judul)}"><img src="${esc(g.foto_url)}" alt="${esc(g.judul)}" loading="lazy" referrerpolicy="no-referrer"></button>`).join('')}</div>
+    <div class="gallery">${list.map(g => `<button data-action="foto" data-id="${esc(g.id)}" aria-label="${esc(g.judul)}"><img src="${esc(thumb(g.foto_url, 480))}" alt="${esc(g.judul)}" loading="lazy" referrerpolicy="no-referrer"></button>`).join('')}</div>
     ${list.length ? '' : '<div class="empty"><b>Belum ada foto</b>' + (isMember() ? 'Ambil foto dengan kamera atau pilih dari galeri HP.' : '') + '</div>'}
   </div>`;
 };
@@ -1186,6 +1207,7 @@ VIEWS.peta = function () {
   const withLoc = S.data.anggota.filter(a => a.lat && a.lng), agLoc = S.data.agenda.filter(a => a.lat && a.lng);
   return subhead('Peta Keluarga') + `<div class="page">
     <p style="font-size:12px;color:var(--muted);margin:0 4px 10px">${withLoc.length} rumah anggota · ${agLoc.length} lokasi agenda</p>
+    ${S.data.contactsHidden ? `<div class="lock-note" style="margin-bottom:10px">🔒 <span>Lokasi rumah anggota hanya tampil untuk anggota yang sudah masuk${gcfg().enabled ? ' dengan akun Google' : ''}.</span></div>${gcfg().enabled ? googleBtn() : ''}` : ''}
     <div id="map" class="map"></div>
     ${!withLoc.length && !agLoc.length ? '<div class="empty"><b>Belum ada koordinat</b>Isi latitude/longitude di data anggota atau agenda (tombol "Pilih di peta").</div>' : ''}
   </div>`;
@@ -1360,7 +1382,7 @@ function beritaCard(b, compact) {
     ${statusChip ? `<div style="margin:8px 0 0">${statusChip}</div>` : ''}
     <h4 class="news-title">${esc(b.judul)}</h4>
     <p class="news-body">${richText(b.isi)}</p>
-    ${b.foto_url && !compact ? `<img class="news-img" src="${esc(b.foto_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+    ${b.foto_url && !compact ? `<img class="news-img" src="${esc(thumb(b.foto_url, 900))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
     ${tags.length && !compact ? `<div class="rel-list" style="margin-top:10px">${tags.map(a => `<span class="chip gray">${esc(a.panggilan || a.nama)}</span>`).join('')}</div>` : ''}
     <footer class="news-foot">
       <button class="react ${reacted(b.id) ? 'on' : ''}" data-action="berita-react" data-id="${esc(b.id)}" ${b.status !== 'Terbit' ? 'disabled' : ''}>${b.kategori === 'Duka Cita' || b.kategori === 'Kesehatan' ? '🤲' : '❤️'} ${esc(m[2])}${b.reaksi ? ' · ' + b.reaksi : ''}</button>
@@ -1384,7 +1406,7 @@ VIEWS.berita = function () {
     <button class="compose" data-action="add-berita">${avatar(index().byId[store.get('af_me')] || null)}<span>Ada kabar apa hari ini?</span><b>Tulis</b></button>
     ${isAdmin() ? `<div class="seg" style="margin:12px 0 0"><button class="${f.tab !== 'menunggu' ? 'active' : ''}" data-action="f-berita-tab" data-v="terbit">Terbit</button><button class="${f.tab === 'menunggu' ? 'active' : ''}" data-action="f-berita-tab" data-v="menunggu">Menunggu ${pending ? `<span class="badge" style="position:static;display:inline-grid;margin-left:4px">${pending}</span>` : ''}</button></div>` : ''}
     <div class="filters" style="margin-top:12px"><button class="pill ${!f.kat ? 'active' : ''}" data-action="f-berita-kat" data-v="">Semua</button>${kats.map(k => `<button class="pill ${f.kat === k ? 'active' : ''}" data-action="f-berita-kat" data-v="${esc(k)}">${bMeta(k)[0]} ${esc(k)}</button>`).join('')}</div>
-    <div class="news-list">${list.map(b => beritaCard(b)).join('') || `<div class="empty"><b>${f.tab === 'menunggu' ? 'Tidak ada yang menunggu' : 'Belum ada kabar'}</b>${f.tab === 'menunggu' ? 'Semua berita sudah ditinjau.' : 'Jadilah yang pertama berbagi kabar keluarga.'}</div>`}</div>
+    <div class="news-list">${list.map(b => beritaCard(b)).join('') + (f.tab !== 'menunggu' && S.data.beritaLama ? `<button class="btn ghost block" data-action="berita-lama" style="margin-top:6px">Muat kabar lebih lama (${S.data.beritaLama})</button>` : '') || `<div class="empty"><b>${f.tab === 'menunggu' ? 'Tidak ada yang menunggu' : 'Belum ada kabar'}</b>${f.tab === 'menunggu' ? 'Semua berita sudah ditinjau.' : 'Jadilah yang pertama berbagi kabar keluarga.'}</div>`}</div>
   </div>`;
 };
 function nowLocalIso() { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19); }
@@ -1402,6 +1424,7 @@ function beritaDetail(id) {
     <h3 style="margin:0 0 8px;font-size:20px;line-height:1.3">${esc(b.judul)}</h3>
     <div style="font-size:14px;line-height:1.6;color:#1e293b">${richText(b.isi)}</div>
     ${b.foto_url ? `<img class="news-img" src="${esc(b.foto_url)}" alt="" referrerpolicy="no-referrer" style="margin-top:12px">` : ''}
+    ${b.status === 'Terbit' ? `<a class="btn wa sm" style="margin-top:12px" href="${esc(waLink('', '📰 *' + b.judul + '*\n' + String(b.isi || '').slice(0, 280) + (String(b.isi || '').length > 280 ? '…' : '') + (appLink() ? '\n\nBaca selengkapnya di aplikasi keluarga: ' + appLink() : '')))}" target="_blank" rel="noopener">${WA_IC} Bagikan</a>` : ''}
     ${tags.length ? `<h4 style="margin:14px 0 8px;font-size:12px;color:var(--muted)">Anggota terkait</h4><div class="rel-list">${tags.map(a => `<button data-action="person" data-id="${esc(a.id)}">${avatar(a)}${esc(a.panggilan || a.nama)}</button>`).join('')}</div>` : ''}
     ${isAdmin() ? `<div class="btn-row" style="margin-top:14px;flex-wrap:wrap">
         ${b.status !== 'Terbit' ? `<button class="btn primary sm" data-action="berita-mod" data-reopen="1" data-v="terbit" data-id="${esc(id)}">✓ Terbitkan</button>` : `<button class="btn ghost sm" data-action="berita-mod" data-reopen="1" data-v="${b.disematkan ? 'lepas' : 'sematkan'}" data-id="${esc(id)}">${b.disematkan ? 'Lepas sematan' : '📌 Sematkan'}</button>`}
@@ -1496,7 +1519,7 @@ function googleLogin() {
 async function googleLogout() {
   if (!(await confirmSheet('Keluar dari akun Google?', 'Di HP ini aplikasi tidak lagi mengenali akun Google Anda sampai Anda masuk lagi.', 'Keluar'))) return;
   try { await api('apiGoogleLogout', AUTH()); } catch (e) {}
-  localStore.set('af_gtoken', null);
+  localStore.set('af_gtoken', null); cacheClear();
   if (S.shell) { try { window.top.postMessage({ af: 'google-logout' }, '*'); } catch (e) {} }
   toast('Anda keluar dari akun Google'); closeSheet(); await reload();
 }
@@ -1520,6 +1543,8 @@ async function startApp() {
       toast(r.anggota_id ? 'Berhasil masuk dengan Google' : 'Masuk sebagai ' + r.email + '. Pilih nama Anda.', 'ok');
     } catch (e) { toast(e.message || 'Login Google gagal', 'error'); }
   }
+  // Buka instan: tampilkan data terakhir yang tersimpan di HP, lalu perbarui di belakang layar
+  if (!q.gt) { const c = cacheLoad(); if (c) { S.data = c; S.role = c.role; S.cached = true; invalidate(); render(); syncPill(true); } }
   await reload();
 }
 function me() { return S.data && S.data.me ? (index().byId[S.data.me] || null) : null; }
@@ -1589,6 +1614,8 @@ function meSheet() {
     <div class="list">
       <button class="item" data-action="person" data-id="${esc(m.id)}"><span class="ic ev">👤</span><span class="tx"><b>Lihat profil lengkap</b><small>Orang tua, pasangan, anak, garis silsilah</small></span></button>
       <button class="item" data-action="tree-focus" data-id="${esc(m.id)}"><span class="ic ev">🌳</span><span class="tx"><b>Posisi saya di pohon keluarga</b></span></button>
+      <button class="item" data-action="big-text"><span class="ic ev">Aa</span><span class="tx"><b>${bigText() ? 'Kembalikan ukuran huruf normal' : 'Perbesar huruf'}</b><small>Lebih nyaman dibaca</small></span></button>
+      <button class="item" data-action="edit-profil"><span class="ic ev">✏️</span><span class="tx"><b>Edit profil saya</b><small>No. HP, alamat, pekerjaan, foto</small></span></button>
       <button class="item" data-action="add-berita"><span class="ic ev">📰</span><span class="tx"><b>Tulis kabar</b></span></button>
       ${gUser() ? `<button class="item" data-action="google-logout"><span class="ic out">⏏</span><span class="tx"><b>Keluar dari akun Google</b><small>Untuk HP pinjaman atau perangkat bersama</small></span></button>`
       : `<button class="item" data-action="identify-change"><span class="ic ev">🔄</span><span class="tx"><b>Bukan saya / ganti nama</b><small>Pilih nama lain untuk perangkat ini</small></span></button>
@@ -1621,7 +1648,7 @@ VIEWS.cari = function () {
       + sec('Agenda', ev.length ? `<div class="list">${ev.map(a => `<button class="item" data-action="agenda-detail" data-id="${esc(a.id)}"><span class="ic ev">📅</span><span class="tx"><b>${esc(a.judul)}</b><small>${fmtDate(a.tanggal)}</small></span></button>`).join('')}</div>` : '')
       + sec('Kabar keluarga', br.length ? `<div class="news-list">${br.map(b => beritaCard(b, true)).join('')}</div>` : '')
       + sec('Transaksi', isAdmin() && ks.length ? `<div class="list">${ks.map(kasItem).join('')}</div>` : '')
-      + sec('Galeri', gl.length ? `<div class="gallery">${gl.map(g => `<button data-action="foto" data-id="${esc(g.id)}"><img src="${esc(g.foto_url)}" alt="${esc(g.judul)}" loading="lazy" referrerpolicy="no-referrer"></button>`).join('')}</div>` : '');
+      + sec('Galeri', gl.length ? `<div class="gallery">${gl.map(g => `<button data-action="foto" data-id="${esc(g.id)}"><img src="${esc(thumb(g.foto_url, 480))}" alt="${esc(g.judul)}" loading="lazy" referrerpolicy="no-referrer"></button>`).join('')}</div>` : '');
     if (!res) res = '<div class="empty"><b>Tidak ditemukan</b>Coba kata kunci lain.</div>';
   } else res = '<div class="empty">Ketik minimal 2 huruf untuk mencari anggota, agenda, transaksi, atau foto.</div>';
   return subhead('Cari', { extra: `<label class="search">${SEARCH_IC}<input id="q-cari" type="search" placeholder="Cari apa saja…" value="${esc(S.cari.q)}" aria-label="Cari"></label>` }) + `<div class="page">${res}</div>`;
@@ -1637,6 +1664,7 @@ VIEWS.akun = function () {
 ${S.role === 'anggota' ? '<button class="btn ghost" data-action="logout">Keluar</button>' : ''}</div>
     ${gUser() ? `<div class="g-card" style="margin-top:12px">${G_BTN}<div style="flex:1"><small>Akun Google</small><b>${esc(gUser().email)}</b></div><button class="btn ghost sm" data-action="google-logout">Keluar</button></div>`
       : gcfg().enabled && !window.AF_ADMIN ? `<div style="margin-top:12px">${googleBtn()}</div>` : ''}
+    <button class="btn ghost block" style="margin-top:10px" data-action="big-text" aria-pressed="${bigText() ? 'true' : 'false'}">${bigText() ? 'Aa  Huruf besar: AKTIF (ketuk untuk normal)' : 'Aa  Perbesar huruf'}</button>
     <button class="btn ghost block" style="margin-top:10px" data-action="reload">⟳ Muat ulang data</button>
     ${isAdmin() && S.data.appUrl && !window.AF_ADMIN ? `<a class="btn dark block" style="margin-top:10px" href="${esc(S.data.appUrl)}?page=admin" target="_blank" rel="noopener">🖥 Buka Panel Admin (web)</a>` : ''}
     ${isAdmin() ? `
@@ -1648,6 +1676,9 @@ ${S.role === 'anggota' ? '<button class="btn ghost" data-action="logout">Keluar<
       <div class="field"><label for="s-m">Moderasi berita dari anggota</label><select class="input" id="s-m" name="moderasi_berita"><option value="Ya" ${st.moderasi_berita !== 'Tidak' ? 'selected' : ''}>Ya, tampil setelah disetujui admin</option><option value="Tidak" ${st.moderasi_berita === 'Tidak' ? 'selected' : ''}>Tidak, langsung terbit</option></select></div>
       <div class="row2"><div class="field"><label for="s-s">Saldo awal (Rp)</label><input class="input" id="s-s" name="saldo_awal" inputmode="numeric" value="${esc(st.saldo_awal)}"></div>
         <div class="field"><label for="s-t">Per tanggal</label><input class="input" id="s-t" type="date" name="tanggal_saldo_awal" value="${esc(st.tanggal_saldo_awal)}"></div></div>
+      <div class="field"><label for="s-rk">Rekening tujuan iuran</label><input class="input" id="s-rk" name="rekening_iuran" placeholder="BRI 1234-xxxx a.n. Bendahara / DANA 08xx" value="${esc(st.rekening_iuran || '')}"><span class="hint">Tampil saat anggota mengonfirmasi pembayaran iuran.</span></div>
+      <div class="field"><label for="s-kt">Privasi no. HP & alamat</label><select class="input" id="s-kt" name="kontak_terbuka"><option value="Tidak" ${st.kontak_terbuka !== 'Ya' ? 'selected' : ''}>Hanya untuk anggota yang sudah masuk (disarankan)</option><option value="Ya" ${st.kontak_terbuka === 'Ya' ? 'selected' : ''}>Terbuka untuk siapa pun yang memegang link</option></select></div>
+      <div class="field"><label for="s-em">Ringkasan email mingguan</label><select class="input" id="s-em" name="email_mingguan"><option value="Tidak" ${st.email_mingguan !== 'Ya' ? 'selected' : ''}>Tidak</option><option value="Ya" ${st.email_mingguan === 'Ya' ? 'selected' : ''}>Ya, kirim setiap Senin pagi</option></select><span class="hint">Dikirim ke anggota yang punya email. Butuh menu 9 di spreadsheet.</span></div>
       <div class="field"><label for="s-l">URL logo</label><input class="input" id="s-l" name="logo_url" placeholder="https://" value="${esc(st.logo_url)}"></div>
       <button class="btn primary block" type="submit">Simpan pengaturan</button></form>
     <h3 style="margin:24px 4px 10px;font-size:16px">Kategori transaksi</h3>
@@ -1667,19 +1698,21 @@ VIEWS.akun.after = function () {
 
 /* ===================== LOGIN / SESI ===================== */
 function loginSheet(role) {
-  openSheet(role === 'admin' ? 'Aktifkan Mode Admin' : 'Masuk Anggota', `<form id="f-login" data-role="${role}"><p style="margin:0 0 12px;font-size:14px;color:var(--muted)">${role === 'admin' ? 'Mode Admin membuka fitur tambah, ubah, dan hapus data.' : 'Masukkan PIN keluarga untuk melihat kontak dan lokasi anggota.'}</p>${pinField()}<button class="btn primary block">Masuk</button></form>`,
+  const gAdm = role === 'admin' && gUser() && gUser().admin;
+  openSheet(role === 'admin' ? 'Aktifkan Mode Admin' : 'Masuk Anggota', `<form id="f-login" data-role="${role}"><p style="margin:0 0 12px;font-size:14px;color:var(--muted)">${role === 'admin' ? 'Mode Admin membuka fitur tambah, ubah, dan hapus data.' : 'Masukkan PIN keluarga untuk melihat kontak dan lokasi anggota.'}</p>
+    ${gAdm ? `<button type="button" class="btn g-btn block" data-action="admin-google">${G_BTN}<span>Masuk sebagai ${esc(gUser().email)}</span></button><div class="or"><span>atau dengan PIN Admin</span></div>` : ''}${pinField()}<button class="btn primary block">Masuk</button></form>`,
     body => bindLogin($('#f-login', body)));
 }
 function bindLogin(f) {
   f.onsubmit = async ev => {
     ev.preventDefault(); const btn = $('button', f); busy(btn, true);
     try {
-      const r = await api('apiLogin', f.pin.value, f.dataset.role);
+      const r = await api('apiLogin', f.pin.value, f.dataset.role, deviceId());
       S.token = r.token; store.set('af_token', r.token); closeSheet(); toast(r.role === 'admin' ? 'Mode Admin aktif' : 'Berhasil masuk', 'ok'); await reload();
     } catch (e) { showErr(f, e.message); f.pin.value = ''; } finally { busy(btn, false); }
   };
 }
-async function logout() { try { await api('apiLogout', AUTH()); } catch (e) {} S.token = null; store.set('af_token', null); toast('Anda keluar'); await reload(); }
+async function logout() { try { await api('apiLogout', AUTH()); } catch (e) {} S.token = null; store.set('af_token', null); cacheClear(); toast('Anda keluar'); await reload(); }
 function handleAuthErr(e) { if (e && (e.code === 'FORBIDDEN' || e.code === 'AUTH_REQUIRED')) { S.token = null; store.set('af_token', null); if (e.code === 'AUTH_REQUIRED') localStore.set('af_gtoken', null); setTimeout(reload, 1200); } }
 function requireAdminUI() { if (isAdmin()) return true; loginSheet('admin'); return false; }
 
@@ -1692,13 +1725,304 @@ async function doDelete(fn, list, id) {
 async function reload() {
   try {
     const d = await api('apiBootstrap', AUTH());
+    const same = S.cached && S.data && JSON.stringify(d) === JSON.stringify(S.data);
+    S.cached = false; syncPill(false);
+    if (!window.AF_ADMIN) cacheSave(d);
+    if (same) return;
     S.data = d; S.role = d.role; invalidate();
+    if (!$('#sheet').hidden && S.data) { /* jangan tutup formulir yang sedang diisi */ }
     render();
     if (d.needLogin && $('#login-form')) bindLogin($('#login-form'));
     maybeIdentify();
   } catch (e) {
+    syncPill(false);
+    if (S.cached && S.data) { S.cached = false; toast('Tidak bisa terhubung. Menampilkan data terakhir yang tersimpan.', 'error'); return; }
     $('#view').innerHTML = `<div class="boot"><div class="boot-logo">!</div><p><b>Gagal memuat data</b><br>${esc(e.message)}</p><button class="btn primary" data-action="reload">Coba lagi</button></div>`;
   }
+}
+
+/* =====================================================================
+   v4.0: fitur keluarga: WhatsApp, peringatan, kehadiran, konfirmasi iuran,
+   edit profil sendiri, huruf besar, buka instan, cetak silsilah
+   ===================================================================== */
+const WA_IC = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 2s.8 2.3.9 2.5c.1.2 1.6 2.5 4 3.5 1.5.6 2 .7 2.8.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>';
+function waLink(no, text) {
+  let n = String(no || '').replace(/\D/g, '');
+  if (n.startsWith('0')) n = '62' + n.slice(1);
+  return 'https://wa.me/' + n + '?text=' + encodeURIComponent(text);
+}
+function appLink() { const c = gcfg(); return c.loginUrl || (S.data && S.data.appUrl) || ''; }
+function agendaShareText(a, maps) {
+  return '📅 *' + a.judul + '*\n🗓 ' + fmtDate(a.tanggal, true) + (a.jam ? ', pukul ' + a.jam + ' WIB' : '') + (a.lokasi ? '\n📍 ' + a.lokasi : '') + (maps ? '\n🗺 ' + maps : '')
+    + (a.deskripsi ? '\n\n' + a.deskripsi : '') + (appLink() ? '\n\nMohon konfirmasi kehadiran di aplikasi keluarga: ' + appLink() : '');
+}
+function waUcapan(a, text) {
+  return `<a class="btn wa sm" href="${esc(waLink(a.no_hp, text))}" target="_blank" rel="noopener" aria-label="Kirim ucapan WhatsApp untuk ${esc(a.nama)}">${WA_IC} Ucapan</a>`;
+}
+
+/* ---------- kalender Hijriah (untuk haul) ---------- */
+const HIJRI_BULAN = ['Muharram', 'Safar', 'Rabiul Awal', 'Rabiul Akhir', 'Jumadil Awal', 'Jumadil Akhir', 'Rajab', 'Syakban', 'Ramadan', 'Syawal', 'Zulkaidah', 'Zulhijah'];
+const _hj = {}; let _hjFmt;
+function hijri(iso) {
+  if (_hj[iso]) return _hj[iso];
+  if (_hjFmt === undefined) {
+    _hjFmt = null;
+    ['en-u-ca-islamic-umalqura', 'en-u-ca-islamic-civil', 'en-u-ca-islamic'].some(loc => { try { const f = new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' }); if (/islamic/.test(f.resolvedOptions().calendar)) { _hjFmt = f; return true; } } catch (e) {} return false; });
+  }
+  if (!_hjFmt) return null;
+  const o = {}; _hjFmt.formatToParts(new Date(iso + 'T12:00:00Z')).forEach(p => { if (p.type === 'day' || p.type === 'month' || p.type === 'year') o[p.type] = parseInt(p.value, 10); });
+  return (_hj[iso] = { d: o.day, m: o.month, y: o.year });
+}
+/** Haul berikutnya (tanggal & bulan Hijriah sama dengan hari wafat), dicari hingga 400 hari ke depan. */
+function nextHaul(a, maxDays) {
+  if (!a.tgl_wafat) return null;
+  const w = hijri(a.tgl_wafat); if (!w) return null;
+  const t = todayStr();
+  for (let i = 0; i <= (maxDays === undefined ? 400 : maxDays); i++) {
+    const d = addDays(t, i), h = hijri(d);
+    if (h.m !== w.m) continue;
+    if (h.d === w.d || (w.d === 30 && h.d === 29 && hijri(addDays(d, 1)).m !== h.m)) {
+      return { tgl: d, ke: h.y - w.y, hijri: w.d + ' ' + HIJRI_BULAN[w.m - 1], hari: i };
+    }
+  }
+  return null;
+}
+function nextAnniv(iso, days) {
+  const t = todayStr();
+  for (let i = 0; i <= days; i++) { const d = addDays(t, i); if (d.slice(5) === String(iso).slice(5, 10)) return { tgl: d, hari: i, ke: Number(d.slice(0, 4)) - Number(String(iso).slice(0, 4)) }; }
+  if (String(iso).slice(5, 10) === '02-29') { for (let i = 0; i <= days; i++) { const d = addDays(t, i); if (d.slice(5) === '02-28' && addDays(d, 1).slice(5) === '03-01') return { tgl: d, hari: i, ke: Number(d.slice(0, 4)) - Number(String(iso).slice(0, 4)) }; } }
+  return null;
+}
+/** Ulang tahun, haul, dan ulang tahun pernikahan dalam N hari ke depan (0 = hari ini). */
+function peringatan(days) {
+  if (!S.data || !S.data.anggota) return [];
+  const out = [], seen = {};
+  S.data.anggota.forEach(a => {
+    if (alive(a) && a.tgl_lahir) { const n = nextAnniv(a.tgl_lahir, days); if (n) out.push({ jenis: 'ultah', a, tgl: n.tgl, hari: n.hari, ke: n.ke }); }
+    if (!alive(a)) { const h = nextHaul(a, days); if (h) out.push({ jenis: 'haul', a, tgl: h.tgl, hari: h.hari, ke: h.ke, hijri: h.hijri }); }
+    if (a.tgl_menikah) {
+      spouseIds(a).map(id => index().byId[id]).filter(Boolean).forEach(p => {
+        const key = [a.id, p.id].sort().join('|'); if (seen[key]) return; seen[key] = 1;
+        if (!alive(a) || !alive(p)) return;
+        const n = nextAnniv(a.tgl_menikah, days); if (n && n.ke > 0) out.push({ jenis: 'nikah', a, p, tgl: n.tgl, hari: n.hari, ke: n.ke });
+      });
+    }
+  });
+  return out.sort((x, y) => x.tgl.localeCompare(y.tgl));
+}
+function peringatanItem(x) {
+  const kapan = x.hari === 0 ? '<span class="chip green">Hari ini</span>' : `<span class="chip ${x.hari <= 7 ? 'amber' : ''}">${x.hari} hari</span>`;
+  const tgl = Number(x.tgl.slice(8)) + ' ' + BULAN[Number(x.tgl.slice(5, 7)) - 1];
+  const fam = S.data.settings.nama_keluarga;
+  if (x.jenis === 'ultah') {
+    const nm = x.a.panggilan || x.a.nama.split(' ')[0];
+    return `<div class="item pr-item"><button class="pr-main" data-action="person" data-id="${esc(x.a.id)}">${avatar(x.a)}<span class="tx"><b>🎂 ${esc(x.a.nama)}</b><small>${tgl} · genap ${x.ke} tahun</small></span></button>${kapan}${waUcapan(x.a, `Selamat ulang tahun ke-${x.ke}, ${nm}! 🎉 Semoga sehat selalu, panjang umur, dan penuh berkah. Salam hangat dari ${fam}.`)}</div>`;
+  }
+  if (x.jenis === 'nikah') {
+    return `<div class="item pr-item"><button class="pr-main" data-action="person" data-id="${esc(x.a.id)}">${avatar(x.a)}<span class="tx"><b>💍 ${esc(x.a.panggilan || x.a.nama)} & ${esc(x.p.panggilan || x.p.nama)}</b><small>${tgl} · ${x.ke} tahun menikah</small></span></button>${kapan}${waUcapan(x.a.no_hp ? x.a : x.p, `Selamat ulang tahun pernikahan ke-${x.ke}, ${x.a.panggilan || x.a.nama.split(' ')[0]} & ${x.p.panggilan || x.p.nama.split(' ')[0]}! 💐 Semoga semakin sakinah, mawaddah, warahmah. Salam dari ${fam}.`)}</div>`;
+  }
+  return `<div class="item pr-item"><button class="pr-main" data-action="person" data-id="${esc(x.a.id)}">${avatar(x.a)}<span class="tx"><b>🤲 Haul ke-${x.ke} ${esc(x.a.nama)}</b><small>${esc(x.hijri)} H · sekitar ${tgl}</small></span></button>${kapan}</div>`;
+}
+
+/* ---------- kehadiran agenda ---------- */
+function rsvpOf(agId) { return (S.data.kehadiran || []).filter(h => h.agenda_id === agId); }
+function rsvpCount(agId) { const l = rsvpOf(agId); const h = l.filter(x => x.status === 'Hadir'); return { hadir: h.length, orang: h.reduce((t, x) => t + (x.jumlah || 1), 0), mungkin: l.filter(x => x.status === 'Mungkin').length, tidak: l.filter(x => x.status === 'Tidak').length }; }
+function rsvpBlock(a) {
+  if (a.tanggal < addDays(todayStr(), -1) || !isMember()) return '';
+  const c = rsvpCount(a.id), mine = rsvpOf(a.id).find(h => h.anggota_id === S.data.me);
+  const names = st => rsvpOf(a.id).filter(h => h.status === st).map(h => esc((index().byId[h.anggota_id] || {}).panggilan || nameOf(h.anggota_id) || '?') + (st === 'Hadir' && h.jumlah > 1 ? ' (' + h.jumlah + ')' : '')).join(', ');
+  return `<div class="rsvp"><h4>Kehadiran</h4>
+    <div class="rsvp-sum"><span><b>${c.orang}</b> orang hadir</span><span>${c.mungkin} mungkin</span><span>${c.tidak} tidak</span></div>
+    <div class="rsvp-btns">${[['Hadir', '✓ Hadir'], ['Mungkin', '? Mungkin'], ['Tidak', '✕ Tidak']].map(x => `<button type="button" class="${mine && mine.status === x[0] ? 'on' : ''}" data-action="rsvp" data-id="${esc(a.id)}" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>
+    ${mine ? `<small class="rsvp-me">Anda: <b>${esc(mine.status)}</b>${mine.status === 'Hadir' ? ' · ' + mine.jumlah + ' orang' : ''}. Ketuk pilihan lain untuk mengubah.</small>` : `<small class="rsvp-me">${me() ? 'Pilih salah satu agar panitia bisa memperkirakan jumlah tamu.' : 'Pilih nama Anda dulu (foto di kiri atas beranda) untuk konfirmasi.'}</small>`}
+    ${c.hadir ? `<details class="rsvp-names"><summary>Lihat siapa saja</summary><p><b>Hadir:</b> ${names('Hadir')}</p>${c.mungkin ? `<p><b>Mungkin:</b> ${names('Mungkin')}</p>` : ''}</details>` : ''}</div>`;
+}
+async function kirimRsvp(agId, status) {
+  if (!me()) { toast('Pilih nama Anda dulu', 'error'); return identifySheet(); }
+  let jumlah = 1;
+  if (status === 'Hadir') {
+    const mine = rsvpOf(agId).find(h => h.anggota_id === S.data.me);
+    const v = await askNumber('Berapa orang yang datang?', 'Termasuk Anda sendiri, pasangan, dan anak.', mine && mine.jumlah ? mine.jumlah : 1);
+    if (v === null) return agendaDetail(agId);
+    jumlah = v;
+  }
+  try {
+    const r = await api('apiRsvp', AUTH(), agId, status, jumlah, '');
+    S.data.kehadiran = (S.data.kehadiran || []).filter(h => !(h.agenda_id === agId && h.anggota_id === r.anggota_id)).concat([r]);
+    toast(status === 'Hadir' ? 'Terima kasih, kehadiran tercatat' : 'Tercatat', 'ok'); render(); agendaDetail(agId);
+  } catch (e) { toast(e.message, 'error'); if (e.code === 'IDENTIFY') identifySheet(); }
+}
+function askNumber(title, hint, val) {
+  return new Promise(res => {
+    let done = false;
+    openSheet(title, `<form id="f-num"><p style="margin:0 0 12px;color:var(--muted);font-size:14px">${esc(hint)}</p>
+      <div class="stepper"><button type="button" data-d="-1" aria-label="Kurangi">−</button><input class="input" name="n" type="number" min="1" max="50" value="${Number(val) || 1}" inputmode="numeric" aria-label="Jumlah"><button type="button" data-d="1" aria-label="Tambah">＋</button></div>
+      <button class="btn primary block" style="margin-top:14px">Simpan</button></form>`, body => {
+      const f = $('#f-num', body), inp = f.n;
+      $$('[data-d]', f).forEach(b => b.onclick = () => { inp.value = Math.max(1, Math.min(50, (Number(inp.value) || 1) + Number(b.dataset.d))); });
+      f.onsubmit = ev => { ev.preventDefault(); done = true; const n = Math.max(1, Math.min(50, Math.round(Number(inp.value) || 1))); closeSheet(); res(n); };
+      const obs = new MutationObserver(() => { if ($('#sheet').hidden && !done) { obs.disconnect(); done = true; res(null); } });
+      obs.observe($('#sheet'), { attributes: true, attributeFilter: ['hidden'] });
+    });
+  });
+}
+
+/* ---------- konfirmasi iuran ---------- */
+function konfPending() { return isAdmin() ? (S.data.konfirmasi || []).filter(k => k.status === 'Menunggu') : []; }
+function periodeTxt(p) { return String(p || '').split(',').filter(Boolean).map(fmtMonth).join(', '); }
+function konfChip(k) { return { Menunggu: '<span class="chip amber">Menunggu</span>', Diterima: '<span class="chip green">Diterima</span>', Ditolak: '<span class="chip red">Ditolak</span>' }[k.status] || ''; }
+function konfCard() {
+  if (isAdmin()) {
+    const n = konfPending().length;
+    return `<div class="card chart-card konf-card" style="margin-top:12px"><h4>Konfirmasi iuran dari anggota</h4><p class="sub">${n ? n + ' menunggu diperiksa' : 'Tidak ada yang menunggu'}</p>
+      <button class="btn ${n ? 'primary' : 'ghost'} block" data-action="konf-list">${n ? 'Periksa ' + n + ' konfirmasi' : 'Lihat riwayat konfirmasi'}</button></div>`;
+  }
+  if (!isMember()) return '';
+  const mine = (S.data.konfirmasi || []).slice().reverse().slice(0, 4);
+  return `<div class="card chart-card konf-card" style="margin-top:12px"><h4>Sudah bayar iuran?</h4><p class="sub">Kirim bukti transfer, Admin tinggal memeriksa dan mencatatnya.</p>
+    <button class="btn primary block" data-action="konf-iuran">💸 Konfirmasi pembayaran iuran</button>
+    ${mine.length ? `<div class="list" style="margin-top:10px">${mine.map(k => `<div class="item"><span class="ic in">Rp</span><span class="tx"><b>${esc(periodeTxt(k.periode))}</b><small>${esc(rp(k.jumlah))} · ${esc(k.metode)}${k.status === 'Ditolak' && k.alasan ? ' · ' + esc(k.alasan) : ''}</small></span>${konfChip(k)}</div>`).join('')}</div>` : ''}</div>`;
+}
+function formKonfirmasi() {
+  if (!me()) { toast('Pilih nama Anda dulu', 'error'); return identifySheet(); }
+  const st = S.data.settings, iur = Number(st.iuran_bulanan) || 0, t = ym(todayStr());
+  const opts = [-3, -2, -1, 0, 1, 2, 3].map(i => addMonths(t, i));
+  let bukti = null;
+  openSheet('Konfirmasi Iuran', `<form id="f-konf" novalidate>
+    ${st.rekening_iuran ? `<div class="insight" style="margin:0 0 12px"><span>🏦</span><div>Transfer ke: <b>${esc(st.rekening_iuran)}</b></div></div>` : ''}
+    <p style="margin:0 0 12px;font-size:13px;color:var(--muted)">Atas nama <b>${esc(me().nama)}</b></p>
+    <div class="row2"><div class="field"><label for="kf-p">Mulai bulan</label><select class="input" id="kf-p" name="periode">${opts.map(o => `<option value="${o}" ${o === t ? 'selected' : ''}>${fmtMonth(o)}</option>`).join('')}</select></div>
+      <div class="field"><label for="kf-n">Untuk berapa bulan</label><select class="input" id="kf-n" name="bulan">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i + 1} bulan</option>`).join('')}</select></div></div>
+    <div class="field"><label for="kf-j">Jumlah dibayar (Rp)</label><input class="input" id="kf-j" name="jumlah" inputmode="numeric" value="${iur || ''}"></div>
+    <div class="field"><label for="kf-m">Cara bayar</label><select class="input" id="kf-m" name="metode"><option>Transfer</option><option>QRIS</option><option>E-wallet</option><option>Tunai</option></select></div>
+    <div class="field"><label>Foto bukti transfer</label><div class="pick-row"><label class="pick-btn"><span>📷</span><b>Kamera</b><input type="file" accept="image/*" capture="environment" id="kf-cam" hidden></label><label class="pick-btn"><span>🖼️</span><b>Galeri HP</b><input type="file" accept="image/*" id="kf-file" hidden></label></div><div id="kf-prev"></div></div>
+    <div class="field"><label for="kf-c">Catatan (opsional)</label><input class="input" id="kf-c" name="catatan" maxlength="300" placeholder="Misalnya: transfer dari rekening istri"></div>
+    <button class="btn primary block" type="submit">Kirim konfirmasi</button></form>`, body => {
+    const f = $('#f-konf', body), prev = $('#kf-prev', f);
+    const sync = () => { if (iur) f.jumlah.value = iur * Number(f.bulan.value); };
+    f.bulan.onchange = sync;
+    const pick = input => { const file = input.files && input.files[0]; if (!file) return; prev.innerHTML = '<p class="pick-hint"><i class="spin"></i> Mengunggah bukti…</p>'; bukti = 'up';
+      uploadImageFile(file).then(r => { bukti = r; prev.innerHTML = `<img src="${esc(thumb(r.url, 600))}" alt="Bukti transfer" class="konf-img">`; })
+        .catch(e => { bukti = null; prev.innerHTML = ''; toast(e.message || 'Gagal mengunggah', 'error'); }).then(() => { input.value = ''; }); };
+    $('#kf-cam', f).onchange = e => pick(e.target); $('#kf-file', f).onchange = e => pick(e.target);
+    f.onsubmit = async ev => {
+      ev.preventDefault(); const btn = $('button[type=submit]', f), d = formData(f);
+      if (bukti === 'up') return showErr(f, 'Tunggu sampai foto bukti selesai diunggah.');
+      if (d.metode !== 'Tunai' && !bukti) return showErr(f, 'Lampirkan foto bukti transfer.');
+      if (bukti) { d.bukti_url = bukti.url; d.file_id = bukti.file_id; }
+      busy(btn, true);
+      try { const r = await api('apiKonfirmasiIuran', AUTH(), d); S.data.konfirmasi = (S.data.konfirmasi || []).concat([r]); closeSheet(); toast('Konfirmasi terkirim. Admin akan memeriksanya.', 'ok'); render(); }
+      catch (e) { showErr(f, e.message); if (e.code === 'IDENTIFY') identifySheet(); handleAuthErr(e); } finally { busy(btn, false); }
+    };
+  });
+}
+function konfList() {
+  const all = (S.data.konfirmasi || []).slice();
+  const pend = all.filter(k => k.status === 'Menunggu'), done = all.filter(k => k.status !== 'Menunggu').reverse().slice(0, 15);
+  const row = k => { const a = index().byId[k.anggota_id];
+    return `<div class="konf-row">${avatar(a)}<div class="tx"><b>${esc(a ? a.nama : '(terhapus)')}</b><small>${esc(periodeTxt(k.periode))} · <b>${esc(rp(k.jumlah))}</b> · ${esc(k.metode)}</small>
+      ${k.catatan ? `<small>“${esc(k.catatan)}”</small>` : ''}<small>${esc(timeAgo(k.created_at))}${k.diproses_oleh ? ' · diproses ' + esc(k.diproses_oleh) : ''}${k.alasan ? ' · ' + esc(k.alasan) : ''}</small></div>
+      ${k.bukti_url ? `<a href="${esc(k.bukti_url)}" target="_blank" rel="noopener" class="konf-thumb"><img src="${esc(thumb(k.bukti_url, 240))}" alt="Bukti"></a>` : ''}
+      ${k.status === 'Menunggu' ? `<div class="btn-row" style="grid-column:1/-1;margin:6px 0 0"><button class="btn primary sm" data-action="konf-terima" data-id="${esc(k.id)}">✓ Terima</button><button class="btn danger sm" data-action="konf-tolak" data-id="${esc(k.id)}">Tolak</button></div>` : `<div style="grid-column:1/-1">${konfChip(k)}</div>`}</div>`; };
+  openSheet('Konfirmasi Iuran', `${pend.length ? pend.map(row).join('') : '<p class="empty" style="padding:8px">Tidak ada yang menunggu.</p>'}
+    ${done.length ? `<h4 style="margin:18px 0 8px;font-size:13px">Riwayat terakhir</h4>${done.map(row).join('')}` : ''}`);
+}
+async function prosesKonf(id, aksi, alasan) {
+  try {
+    const r = await api('apiProsesKonfirmasi', AUTH(), id, aksi, alasan || '');
+    S.data.konfirmasi = S.data.konfirmasi.map(k => k.id === id ? r.konfirmasi : k);
+    (r.kas || []).forEach(k => S.data.kas.push(k)); invalidate();
+    toast(aksi === 'terima' ? 'Iuran diterima dan dicatat di Kas' : 'Konfirmasi ditolak', 'ok'); render(); konfList();
+  } catch (e) { toast(e.message, 'error'); handleAuthErr(e); }
+}
+function tolakKonf(id) {
+  openSheet('Tolak konfirmasi', `<form id="f-tolak"><div class="field"><label for="tk-a">Alasan (terlihat oleh anggota)</label><input class="input" id="tk-a" name="alasan" maxlength="200" value="Bukti tidak sesuai / belum masuk ke rekening" required></div>
+    <button class="btn danger block">Tolak</button></form>`, body => { const f = $('#f-tolak', body); f.onsubmit = ev => { ev.preventDefault(); const a = f.alasan.value; closeSheet(); prosesKonf(id, 'tolak', a); }; });
+}
+
+/* ---------- edit profil sendiri ---------- */
+function editProfil() {
+  const m = me();
+  if (!m) return identifySheet();
+  if (!(gUser() && gUser().linked)) {
+    return openSheet('Edit profil saya', `<p style="font-size:14px;line-height:1.55;margin:0 0 14px">Untuk menjaga keamanan, data diri hanya bisa diubah setelah Anda <b>masuk dengan akun Google</b>. Dengan begitu tidak ada orang lain yang bisa mengubah data Anda.</p>
+      ${gcfg().enabled ? googleBtn() : '<p style="font-size:13px;color:var(--muted)">Login Google belum diaktifkan Admin. Sementara ini, minta Admin memperbarui data Anda.</p>'}`);
+  }
+  formProfil(m);
+}
+function formProfil(a) {
+  const punyaPasangan = spouseIds(a).length > 0;
+  openSheet('Edit Profil Saya', `<form id="f-profil" novalidate>
+    <input type="hidden" name="foto_url" value="${esc(a.foto_url || '')}">
+    <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px"><span id="pf-prev">${avatar(a)}</span>
+      <label class="btn ghost sm" style="cursor:pointer">Ganti foto<input type="file" accept="image/*" id="pf-file" hidden></label></div>
+    <p style="margin:0 0 12px;font-size:13px;color:var(--muted)"><b>${esc(a.nama)}</b>. Nama, orang tua, dan status iuran hanya bisa diubah Admin.</p>
+    <div class="row2"><div class="field"><label for="pf-pg">Panggilan</label><input class="input" id="pf-pg" name="panggilan" maxlength="40" value="${esc(a.panggilan || '')}"></div>
+      <div class="field"><label for="pf-hp">No. HP / WA</label><input class="input" id="pf-hp" name="no_hp" inputmode="tel" value="${esc(a.no_hp || '')}"></div></div>
+    <div class="row2"><div class="field"><label for="pf-tl">Tempat lahir</label><input class="input" id="pf-tl" name="tempat_lahir" value="${esc(a.tempat_lahir || '')}"></div>
+      <div class="field"><label for="pf-tg">Tanggal lahir</label><input class="input" id="pf-tg" type="date" name="tgl_lahir" value="${esc(a.tgl_lahir || '')}"></div></div>
+    ${punyaPasangan ? `<div class="field"><label for="pf-nk">Tanggal menikah</label><input class="input" id="pf-nk" type="date" name="tgl_menikah" value="${esc(a.tgl_menikah || '')}"><span class="hint">Untuk pengingat ulang tahun pernikahan.</span></div>` : ''}
+    <div class="field"><label for="pf-pk">Pekerjaan</label><input class="input" id="pf-pk" name="pekerjaan" value="${esc(a.pekerjaan || '')}"></div>
+    <div class="field"><label for="fa-al">Alamat</label><textarea class="input" id="fa-al" name="alamat">${esc(a.alamat || '')}</textarea></div>
+    <div class="row2"><div class="field"><label for="fa-lat">Latitude</label><input class="input" id="fa-lat" name="lat" inputmode="decimal" value="${esc(a.lat || '')}"></div>
+      <div class="field"><label for="fa-lng">Longitude</label><input class="input" id="fa-lng" name="lng" inputmode="decimal" value="${esc(a.lng || '')}"></div></div>
+    <div class="geo-row"><button type="button" class="btn primary sm" data-action="geo-me">📡 Gunakan lokasi saya</button><button type="button" class="btn ghost sm" data-action="pick-map">📍 Pilih di peta</button></div>
+    <div class="geo-status" id="geo-status" hidden></div><div id="picker"></div>
+    <div class="field"><label for="pf-ct">Catatan</label><textarea class="input" id="pf-ct" name="catatan" maxlength="500">${esc(a.catatan || '')}</textarea></div>
+    <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin:0 0 14px"><input type="checkbox" name="terima_email" ${String(a.terima_email).toUpperCase() === 'FALSE' ? '' : 'checked'}> Terima ringkasan keluarga mingguan lewat email</label>
+    <button class="btn primary block" type="submit">Simpan</button></form>`, body => {
+    const f = $('#f-profil', body);
+    $('#pf-file', f).onchange = e => uploadPicked(e.target, url => { f.foto_url.value = url; $('#pf-prev', f).innerHTML = avatar(Object.assign({}, a, { foto_url: url })); });
+    f.onsubmit = async ev => {
+      ev.preventDefault(); const btn = $('button[type=submit]', f), d = formData(f);
+      d.terima_email = f.terima_email.checked ? 'true' : 'false';
+      busy(btn, true);
+      try { const r = await api('apiSaveProfil', AUTH(), d); upsert('anggota', r); closeSheet(); toast('Profil tersimpan', 'ok'); render(); }
+      catch (e) { showErr(f, e.message); handleAuthErr(e); } finally { busy(btn, false); }
+    };
+  });
+}
+
+/* ---------- huruf besar ---------- */
+function bigText() { return localStore.get('af_big') === '1'; }
+function setBigText(on) { localStore.set('af_big', on ? '1' : null); document.documentElement.classList.toggle('big', on); toast(on ? 'Huruf diperbesar' : 'Ukuran huruf normal', 'ok'); }
+try { if (localStorage.getItem('af_big') === '1') document.documentElement.classList.add('big'); } catch (e) {}
+
+/* ---------- buka instan (salinan data terakhir di HP) ---------- */
+const CACHE_KEY = 'af_cache_v4';
+function cacheSave(d) {
+  try {
+    if (d.needLogin || d.role === 'admin') return cacheClear();
+    localStorage.setItem(CACHE_KEY, JSON.stringify(d));
+  } catch (e) { cacheClear(); }
+}
+function cacheLoad() { try { const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); return c && c.app && c.anggota ? c : null; } catch (e) { return null; } }
+function cacheClear() { try { localStorage.removeItem(CACHE_KEY); } catch (e) {} }
+function syncPill(on) {
+  let el = document.getElementById('sync-pill');
+  if (on && !el) { el = document.createElement('div'); el.id = 'sync-pill'; el.className = 'sync-pill'; el.innerHTML = '<i class="spin"></i> Memperbarui…'; document.body.appendChild(el); }
+  if (!on && el) el.remove();
+}
+
+/* ---------- cetak silsilah ---------- */
+function printTree() {
+  const c = $('#tree-canvas'), stage = $('#tree-stage'); if (!c) return;
+  const T = S.tree, keep = c.style.transform;
+  document.body.classList.add('printing-tree');
+  c.style.transform = 'none';
+  const w = c.scrollWidth, h = c.scrollHeight;
+  const s = Math.min(1, 1040 / w);
+  c.style.transform = 'scale(' + s + ')';
+  stage.style.height = Math.ceil(h * s + 20) + 'px';
+  const head = document.createElement('div'); head.className = 'print-head print-only';
+  head.innerHTML = `<h2>Silsilah ${esc(S.data.settings.nama_keluarga)}</h2><p>Mulai dari ${esc(nameOf(T.rootId))} · dicetak ${fmtDate(todayStr())}</p>`;
+  stage.parentNode.insertBefore(head, stage);
+  const pg = document.createElement('style'); pg.id = 'pg-landscape'; pg.textContent = '@page{size:A4 landscape;margin:10mm}';
+  document.head.appendChild(pg);
+  const restore = () => { document.body.classList.remove('printing-tree'); c.style.transform = keep; stage.style.height = ''; head.remove(); pg.remove(); applyTreeTransform(); window.removeEventListener('afterprint', restore); };
+  window.addEventListener('afterprint', restore);
+  setTimeout(() => { window.print(); setTimeout(() => { if (document.body.classList.contains('printing-tree')) restore(); }, 1500); }, 150);
+  toast(w * s < w ? 'Pohon diperkecil agar muat selebar kertas A4 mendatar' : 'Membuka jendela cetak…');
 }
 
 /* ===================== AKSI (event delegation) ===================== */
@@ -1709,6 +2033,17 @@ const ACT = {
   'nav-kas': () => go('kas'),
   'nav-dash': () => go('dashboard'),
   me: () => meSheet(),
+  'admin-google': async () => { try { const r = await api('apiAdminGoogle', AUTH()); S.token = r.token; store.set('af_token', r.token); cacheClear(); closeSheet(); toast('Mode Admin aktif', 'ok'); await reload(); } catch (e) { toast(e.message, 'error'); } },
+  'edit-profil': () => editProfil(),
+  'big-text': () => { setBigText(!bigText()); render(); },
+  'berita-lama': async el => { busy(el, true, 'Memuat…'); try { const pinned = S.data.berita.filter(b => !b.disematkan && b.status !== 'Menunggu').map(b => String(b.created_at)).sort(); const r = await api('apiBeritaLama', AUTH(), pinned[0] || ''); const have = new Set(S.data.berita.map(b => b.id)); r.berita.forEach(b => { if (!have.has(b.id)) S.data.berita.push(b); }); S.data.komentar = S.data.komentar.concat(r.komentar); S.data.beritaLama = r.sisa; render(); } catch (e) { toast(e.message, 'error'); busy(el, false); } },
+  'konf-iuran': () => formKonfirmasi(),
+  'konf-list': () => konfList(),
+  'konf-terima': async el => { if (!(await confirmSheet('Terima pembayaran?', 'Iuran akan otomatis dicatat di Kas Keluarga.', 'Terima'))) return konfList(); prosesKonf(el.dataset.id, 'terima'); },
+  'konf-tolak': el => tolakKonf(el.dataset.id),
+  'konf-bukti': el => { window.open(el.dataset.url, '_blank', 'noopener'); },
+  rsvp: el => kirimRsvp(el.dataset.id, el.dataset.v),
+  'tree-print': () => printTree(),
   'google-login': () => googleLogin(),
   'google-logout': () => googleLogout(),
   'identify-pick': el => identifyAs(el.dataset.id),
@@ -1723,9 +2058,9 @@ const ACT = {
   },
   notif() {
     const ag = upcomingAgenda(30), bd = birthdaysThisMonth(), t = todayStr();
-    const nb = isMember() ? beritaBaru() : 0, np = beritaPending();
-    openSheet('Pengingat', `${nb || np ? `<button class="item" data-nav="berita" style="margin-bottom:14px"><span class="ic ev">📰</span><span class="tx"><b>${nb ? nb + ' kabar keluarga baru' : ''}${nb && np ? ' · ' : ''}${np ? np + ' menunggu persetujuan' : ''}</b><small>Buka Kabar Keluarga</small></span></button>` : ''}<h4 style="margin:0 0 8px;font-size:13px">Agenda 30 hari ke depan</h4><div class="list">${ag.map(a => `<button class="item" data-action="agenda-detail" data-id="${esc(a.id)}"><span class="ic ev">📅</span><span class="tx"><b>${esc(a.judul)}</b><small>${fmtDate(a.tanggal, true)}</small></span></button>`).join('') || '<p class="empty" style="padding:8px">Tidak ada agenda.</p>'}</div>
-      <h4 style="margin:16px 0 8px;font-size:13px">Ulang tahun bulan ini</h4><div class="list">${bd.map(a => `<button class="item" data-action="person" data-id="${esc(a.id)}">${avatar(a)}<span class="tx"><b>${esc(a.nama)}</b><small>${Number(a.tgl_lahir.slice(8))} ${BULAN[Number(a.tgl_lahir.slice(5, 7)) - 1]}${a.tgl_lahir.slice(5) === t.slice(5) ? ' · hari ini 🎉' : ''}</small></span></button>`).join('') || '<p class="empty" style="padding:8px">Tidak ada.</p>'}</div>`);
+    const nb = isMember() ? beritaBaru() : 0, np = beritaPending(), nk = konfPending().length;
+    openSheet('Pengingat', `${nk ? `<button class="item" data-action="konf-list" style="margin-bottom:10px"><span class="ic in">✓</span><span class="tx"><b>${nk} konfirmasi iuran menunggu</b><small>Periksa bukti transfer lalu terima</small></span></button>` : ''}${nb || np ? `<button class="item" data-nav="berita" style="margin-bottom:14px"><span class="ic ev">📰</span><span class="tx"><b>${nb ? nb + ' kabar keluarga baru' : ''}${nb && np ? ' · ' : ''}${np ? np + ' menunggu persetujuan' : ''}</b><small>Buka Kabar Keluarga</small></span></button>` : ''}<h4 style="margin:0 0 8px;font-size:13px">Agenda 30 hari ke depan</h4><div class="list">${ag.map(a => `<button class="item" data-action="agenda-detail" data-id="${esc(a.id)}"><span class="ic ev">📅</span><span class="tx"><b>${esc(a.judul)}</b><small>${fmtDate(a.tanggal, true)}</small></span></button>`).join('') || '<p class="empty" style="padding:8px">Tidak ada agenda.</p>'}</div>
+      <h4 style="margin:16px 0 8px;font-size:13px">Peringatan 30 hari ke depan</h4><div class="list">${peringatan(30).map(peringatanItem).join('') || '<p class="empty" style="padding:8px">Tidak ada.</p>'}</div>`);
   },
   'quick-add'() {
     if (!isAdmin()) {
